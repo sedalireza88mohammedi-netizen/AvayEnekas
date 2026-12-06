@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, Package, Star, Images, FolderOpen, ShoppingCart, Users,
   MessagesSquare, TrendingUp, MessageSquareText, FileText, BarChart3, Settings,
-  Ticket, Mail, HelpCircle,
+  Ticket, Mail, HelpCircle, UserCog,
 } from "lucide-react";
 
 /* ============================== COLORS & CHART ============================== */
@@ -54,5 +54,6 @@ export const NAV = [
   { key: "contactMessages", label: "پیام‌های تماس", icon: Mail },
   { key: "articles", label: "مقالات", icon: FileText },
   { key: "reports", label: "گزارش فروش", icon: BarChart3 },
+  { key: "admins", label: "مدیران", icon: UserCog },
   { key: "settings", label: "تنظیمات", icon: Settings },
 ];

@@ -45,6 +45,7 @@ import {
   fetchDashboardMetrics, fetchSiteSettings,
 } from "./api";
 import SiteSettings from "./tabs/SiteSettings";
+import Admins from "./tabs/Admins";
 import Coupons from "./tabs/Coupons";
 import ContactMessages from "./tabs/ContactMessages";
 import Questions from "./tabs/Questions";
@@ -3894,6 +3895,8 @@ export default function AdminPanel() {
             {activeTab === "reports" && (
               <Reports metrics={metrics} products={products} orders={orders} />
             )}
+
+            {activeTab === "admins" && <Admins currentAdmin={admin} />}
 
             {activeTab === "settings" && <SiteSettings />}
           </div>

@@ -674,3 +674,33 @@ export async function updateCoupon(id, payload) {
 export async function deleteCoupon(id) {
   return request("/admin/coupons/" + id, { method: "DELETE" });
 }
+
+
+/* ============================== ADMIN ACCOUNTS ============================== */
+
+export async function fetchAdmins(search = "") {
+  const query = search ? "?search=" + encodeURIComponent(search) : "";
+  const res = await request("/admin/admins" + query);
+  return Array.isArray(res) ? res : (res && res.results ? res.results : []);
+}
+
+export async function createAdmin(payload) {
+  return request("/admin/admins", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateAdmin(id, payload) {
+  return request("/admin/admins/" + id, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+/** حذف دسترسی مدیریتی (حساب کاربر حذف نمی‌شود، فقط مدیر بودنش برداشته می‌شود) */
+export async function demoteAdmin(id) {
+  return request("/admin/admins/" + id, { method: "DELETE" });
+}

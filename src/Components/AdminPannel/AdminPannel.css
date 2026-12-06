@@ -2694,3 +2694,14 @@
   margin: 0;
   white-space: normal;
 }
+
+.app .password-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.app .password-field input {
+  flex: 1;
+  min-width: 0;
+}
