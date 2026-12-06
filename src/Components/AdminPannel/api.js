@@ -4,36 +4,15 @@
  *  (هیچ دیتای فیک / mock در اینجا وجود ندارد)
  * ================================================================
  *
- * Endpoint های مورد استفاده:
- *   GET    /products                → Product[]
- *   POST   /products                → Product        (multipart/form-data)
- *   PUT    /products/:id            → Product        (multipart/form-data)
- *   DELETE /products/:id            → { success: true }
- *
- *   GET    /orders                  → Order[]
- *   PATCH  /orders/:id/status       → Order           body: { status }
- *
- *   GET    /customers               → Customer[]
- *   PATCH  /customers/:id/block     → Customer        body: { is_blocked }
- *   DELETE /customers/:id           → { success, kept_orders }
- *
- *   GET    /admin/popular-searches       → PopularSearch[]
- *   POST   /admin/popular-searches       → PopularSearch  body: { term, order, active }
- *   PUT    /admin/popular-searches/:id   → PopularSearch
- *   DELETE /admin/popular-searches/:id   → { success }
- *
- *   GET    /articles                → Article[]
- *   POST   /articles                → Article        (multipart/form-data)
- *   PUT    /articles/:id            → Article        (multipart/form-data)
- *   DELETE /articles/:id            → { success: true }
- *
- *   GET    /admin/messages/list     → Message[]
- *   POST   /admin/messages/send     → { success, created, phones }
+ * احراز هویت: توکن JWT مدیر در هدر Authorization ارسال می‌شود.
+ * اگر توکن منقضی شود، یک بار به‌صورت خودکار refresh و درخواست تکرار می‌شود.
+ * خطاهای ۴۰۱/۴۰۳ برای صفحات مدیریتی با پرچم unauthorized مشخص می‌شوند.
  * ================================================================
  */
 
 import { API_BASE_URL, mediaUrl } from "../../api";
-import { getAccessToken } from "../../auth";
+import { clearAuth, getAccessToken, getRefreshToken, setAuth } from "../../auth";
+import { refreshAccessToken } from "../../authRefresh";
 
 export { API_BASE_URL, mediaUrl };
 
@@ -49,33 +28,44 @@ export function faError(err, fallback = "خطا در برقراری ارتباط
   return fallback;
 }
 
-async function request(path, options = {}) {
-  const method = (options.method || "GET").toUpperCase();
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function request(path, options = {}, allowRefresh = true) {
+  const { headers: extraHeaders, ...rest } = options;
+  const method = (rest.method || "GET").toUpperCase();
+
+  const buildInit = () => {
+    const headers = { ...(extraHeaders || {}) };
+    const token = getAccessToken();
+    if (token) headers.Authorization = "Bearer " + token;
+    return { ...rest, headers };
+  };
+
   let res;
-
-  // پنل ادمین با حساب مدیر (JWT) احراز هویت می‌شود؛ بک‌اند برای
-  // عملیات مدیریتی توکن معتبر می‌خواهد.
-  const token = getAccessToken();
-  if (token) {
-    options.headers = { ...(options.headers || {}), Authorization: "Bearer " + token };
-  }
-
-  const doFetchOnce = () => fetch(API_BASE_URL + path, options);
   try {
-    res = await doFetchOnce();
+    res = await fetch(API_BASE_URL + path, buildInit());
   } catch {
     if (method === "GET" || method === "HEAD") {
-      // کانکشن keep-alive کهنه ممکن است بسته شود؛ یک بار با سوکت تازه دوباره تلاش می‌کنیم
-      await new Promise((r) => setTimeout(r, 400));
+      // کانکشن keep-alive کهنه ممکن است بسته شود؛ یک بار با سوکت تازه تلاش می‌کنیم
+      await sleep(400);
       try {
-        res = await doFetchOnce();
+        res = await fetch(API_BASE_URL + path, buildInit());
       } catch {
-        throw new Error("خطا در ارتباط با سرور؛ از روشن بودن بکاند مطمئن شوید");
+        throw new Error("خطا در ارتباط با سرور؛ از روشن بودن بک‌اند مطمئن شوید");
       }
     } else {
-      throw new Error("خطا در ارتباط با سرور؛ از روشن بودن بکاند مطمئن شوید");
+      throw new Error("خطا در ارتباط با سرور؛ از روشن بودن بک‌اند مطمئن شوید");
     }
   }
+
+  if (res.status === 401 && allowRefresh && getRefreshToken()) {
+    const refreshed = await refreshAccessToken(API_BASE_URL);
+    if (refreshed) {
+      return request(path, options, false);
+    }
+    clearAuth();
+  }
+
   if (!res.ok) {
     const raw = await res.text().catch(() => "");
     let detail = "";
@@ -85,30 +75,99 @@ async function request(path, options = {}) {
     } catch {
       /* صفحه‌ی خطای HTML یا متن خام — نادیده گرفته می‌شود */
     }
-    if (res.status === 401 || res.status === 403) {
-      throw new Error(
-        "برای ورود به پنل مدیریت ابتدا با حساب مدیر وارد شوید (صفحه ورود سایت)",
-      );
+
+    let message = detail;
+    if (!message) {
+      if (res.status === 401) {
+        message = "نشست شما منقضی شده است؛ دوباره وارد شوید";
+      } else if (res.status === 403) {
+        message = "این حساب دسترسی مدیریتی ندارد";
+      } else {
+        message = "خطا در برقراری ارتباط با سرور (کد " + res.status + ")";
+      }
     }
-    throw new Error(detail || "خطا در برقراری ارتباط با سرور (کد " + res.status + ")");
+
+    const error = new Error(message);
+    error.status = res.status;
+    error.unauthorized = res.status === 401;
+    throw error;
   }
+
   const contentType = res.headers.get("content-type") || "";
   return contentType.includes("application/json") ? res.json() : null;
 }
 
 export const CATEGORY_LIST = ["اسپیکر", "هدفون", "آمپلی فایر", "میکروفون", "میکسر", "کابل و اتصالات"];
 
+/* ============================== AUTH ============================== */
+
+export async function adminLogin(phone, password) {
+  const data = await request("/auth/admin-login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phone: phone.trim(), password: password.trim() }),
+  });
+  if (data && data.tokens && data.tokens.access) {
+    setAuth({
+      access: data.tokens.access,
+      refresh: data.tokens.refresh,
+      phone: phone.trim(),
+    });
+  }
+  return data;
+}
+
+export async function fetchAdminMe() {
+  return request("/auth/admin-me");
+}
+
+export async function logoutAdmin() {
+  const refresh = getRefreshToken();
+  try {
+    if (refresh) {
+      await request("/auth/logout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh }),
+      });
+    }
+  } catch {
+    /* حتی اگر بک‌اند در دسترس نبود، نشست محلی پاک می‌شود */
+  } finally {
+    clearAuth();
+  }
+}
+
+/* ============================== PRODUCTS ============================== */
+
+function toNumber(value, fallback) {
+  if (value === "" || value === null || value === undefined) return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
 function buildProductFormData(payload) {
   const formData = new FormData();
   formData.append("name", payload.name);
   formData.append("category", payload.category);
   formData.append("sku", payload.sku);
-  formData.append("price", payload.price);
-  formData.append("discountPercent", payload.discountPercent != null ? payload.discountPercent : "");
-  formData.append("stock", payload.stock);
-  formData.append("threshold", payload.threshold);
-  formData.append("rating", payload.rating != null ? payload.rating : "");
+  formData.append("price", toNumber(payload.price, 0));
+  formData.append("stock", toNumber(payload.stock, 0));
+  formData.append("threshold", toNumber(payload.threshold, 5));
+  formData.append("rating", toNumber(payload.rating, 5));
   formData.append("description", payload.description || "");
+  formData.append("subtitle", payload.subtitle || "");
+  formData.append("brand", payload.brand || "");
+  formData.append("weight_grams", toNumber(payload.weightGrams, 0));
+  formData.append("is_active", payload.isActive === false ? "false" : "true");
+  if (payload.specifications) {
+    formData.append("specifications", JSON.stringify(payload.specifications));
+  }
+  // مقدار خالی یعنی پاک کردن تخفیف (oldPrice در بک‌اند حذف می‌شود)
+  formData.append(
+    "discountPercent",
+    payload.discountPercent === undefined || payload.discountPercent === null ? "" : payload.discountPercent,
+  );
   formData.append("existingImageUrls", JSON.stringify(payload.keepImageUrls || []));
   (payload.imageFiles || []).forEach((file) => formData.append("images", file));
   if (payload.videoFile) formData.append("video", payload.videoFile);
@@ -116,26 +175,8 @@ function buildProductFormData(payload) {
   return formData;
 }
 
-function buildArticleFormData(payload) {
-  const formData = new FormData();
-  formData.append("title", payload.title);
-  formData.append("excerpt", payload.excerpt || "");
-  formData.append("content", payload.content || "");
-  formData.append("category", payload.category || "");
-  formData.append("author", payload.author || "");
-  formData.append("publishedAt", payload.publishedAt || "");
-  formData.append("status", payload.status);
-  if (payload.coverImageFile) formData.append("coverImage", payload.coverImageFile);
-  if (payload.keepCoverImageUrl) formData.append("existingCoverImageUrl", payload.keepCoverImageUrl);
-  formData.append("existingVideoUrls", JSON.stringify(payload.keepVideoUrls || []));
-  (payload.videoFiles || []).forEach((file) => formData.append("videos", file));
-  return formData;
-}
-
-/* ============================== PRODUCTS ============================== */
-
 export async function fetchProducts() {
-  const res = await request("/products?all=true");
+  const res = await request("/products?all=true&include_inactive=true");
   return Array.isArray(res) ? res : (res && res.results ? res.results : []);
 }
 
@@ -151,7 +192,7 @@ export async function deleteProduct(id) {
   return request("/products/" + id, { method: "DELETE" });
 }
 
-/** به‌روزرسانی سریع پرچم‌های نمایشی محصول بدون دست زدن به تصاویر/ویدئو */
+/** به‌روزرسانی سریع پرچم‌ها یا مشخصات محصول بدون دست زدن به تصاویر/ویدئو */
 export async function updateProductSelection(id, patch) {
   return request("/products/" + id + "/select", {
     method: "PATCH",
@@ -160,10 +201,53 @@ export async function updateProductSelection(id, patch) {
   });
 }
 
+export async function toggleProductFeatured(id, is_featured = null) {
+  return request("/products/" + id + "/toggle-featured", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(is_featured !== null ? { is_featured } : {}),
+  });
+}
+
+export async function batchActionProducts(ids, action, extra = {}) {
+  return request("/products/batch-action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids, action, ...extra }),
+  });
+}
+
+/* ============================== PRODUCT VARIANTS ============================== */
+
+export async function fetchProductVariants(productId) {
+  const res = await request("/products/" + productId + "/variants");
+  return Array.isArray(res) ? res : [];
+}
+
+export async function createProductVariant(productId, payload) {
+  return request("/products/" + productId + "/variants", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateProductVariant(id, payload) {
+  return request("/variants/" + id, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteProductVariant(id) {
+  return request("/variants/" + id, { method: "DELETE" });
+}
+
 /* ============================== ORDERS ============================== */
 
 export async function fetchOrders() {
-  const res = await request("/orders");
+  const res = await request("/orders?all=true");
   return Array.isArray(res) ? res : (res && res.results ? res.results : []);
 }
 
@@ -175,11 +259,24 @@ export async function updateOrderStatus(id, status) {
   });
 }
 
+/** ویرایش اطلاعات سفارش مانند وضعیت پرداخت، کد رهگیری و روش ارسال */
+export async function updateOrderAdmin(code, patch) {
+  return request("/orders/" + code, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+}
+
 /* ============================== CUSTOMERS ============================== */
 
 export async function fetchCustomers() {
   const res = await request("/customers");
   return Array.isArray(res) ? res : (res && res.results ? res.results : []);
+}
+
+export async function fetchCustomerDetail(id) {
+  return request("/customers/" + id);
 }
 
 /** مسدود/رفع مسدود کردن مشتری (ورود او با OTP هم مسدود می‌شود) */
@@ -225,6 +322,22 @@ export async function deletePopularSearch(id) {
 
 /* ============================== ARTICLES ============================== */
 
+function buildArticleFormData(payload) {
+  const formData = new FormData();
+  formData.append("title", payload.title);
+  formData.append("excerpt", payload.excerpt || "");
+  formData.append("content", payload.content || "");
+  formData.append("category", payload.category || "");
+  formData.append("author", payload.author || "");
+  formData.append("publishedAt", payload.publishedAt || "");
+  formData.append("status", payload.status);
+  if (payload.coverImageFile) formData.append("coverImage", payload.coverImageFile);
+  if (payload.keepCoverImageUrl) formData.append("existingCoverImageUrl", payload.keepCoverImageUrl);
+  formData.append("existingVideoUrls", JSON.stringify(payload.keepVideoUrls || []));
+  (payload.videoFiles || []).forEach((file) => formData.append("videos", file));
+  return formData;
+}
+
 export async function fetchArticles() {
   const res = await request("/articles");
   return Array.isArray(res) ? res : (res && res.results ? res.results : []);
@@ -248,6 +361,7 @@ function buildHomeSliderFormData(payload) {
   const formData = new FormData();
   formData.append("title", payload.title || "");
   formData.append("link", payload.link || "");
+  formData.append("order", payload.order != null ? payload.order : 0);
   formData.append("active", payload.active ? "true" : "false");
   if (payload.imageFile) formData.append("image", payload.imageFile);
   return formData;
@@ -300,7 +414,7 @@ export async function deleteCategorySlide(id) {
   return request("/admin/category-slides/" + id, { method: "DELETE" });
 }
 
-/* ============================== SECTION SLIDERS (عضویت محصول در اسلایدر بخش‌های منو) ============================== */
+/* ================== SECTION SLIDERS (عضویت محصول در ریل بخش‌ها) ================== */
 
 export const SLIDER_SECTIONS = [
   { key: "amazing", label: "شگفت‌انگیزها" },
@@ -314,7 +428,7 @@ export async function fetchSectionSliders(section) {
 }
 
 export async function createSectionSliderItem(section, productId) {
-  return request("/admin/section-sliders/create", {
+  return request("/admin/section-sliders", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ section, product_id: productId }),
@@ -323,7 +437,7 @@ export async function createSectionSliderItem(section, productId) {
 
 export async function updateSectionSliderItem(id, payload) {
   return request("/admin/section-sliders/" + id, {
-    method: "PUT",
+    method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
@@ -386,8 +500,70 @@ export async function fetchAllReviews() {
   return Array.isArray(res) ? res : (res && res.results ? res.results : []);
 }
 
+export async function updateReview(id, payload) {
+  return request("/admin/reviews/" + id, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function deleteReview(id) {
   return request("/admin/reviews/" + id, { method: "DELETE" });
+}
+
+/* ============================== QUESTIONS (پرسش و پاسخ) ============================== */
+
+export async function fetchQuestions(params = {}) {
+  const query = new URLSearchParams();
+  if (params.product) query.set("product", params.product);
+  if (params.answered !== undefined && params.answered !== null) query.set("answered", String(params.answered));
+  const qs = query.toString();
+  const res = await request("/admin/questions" + (qs ? "?" + qs : ""));
+  return Array.isArray(res) ? res : (res && res.results ? res.results : []);
+}
+
+export async function answerQuestion(id, answerText) {
+  return request("/admin/questions/" + id + "/answer", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ answer_text: answerText }),
+  });
+}
+
+export async function updateQuestion(id, payload) {
+  return request("/admin/questions/" + id, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteQuestion(id) {
+  return request("/admin/questions/" + id, { method: "DELETE" });
+}
+
+export async function deleteAnswer(id) {
+  return request("/admin/answers/" + id, { method: "DELETE" });
+}
+
+/* ============================== CONTACT MESSAGES ============================== */
+
+export async function fetchContactMessages() {
+  const res = await request("/admin/contact-messages");
+  return Array.isArray(res) ? res : (res && res.results ? res.results : []);
+}
+
+export async function updateContactMessage(id, payload) {
+  return request("/admin/contact-messages/" + id, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteContactMessage(id) {
+  return request("/admin/contact-messages/" + id, { method: "DELETE" });
 }
 
 /* ============================== BANNERS & SLIDESHOW ============================== */
@@ -466,22 +642,6 @@ export async function fetchSpecialOffers(limit = 12) {
   return request("/products/special-offers?limit=" + limit);
 }
 
-export async function toggleProductFeatured(id, is_featured = null) {
-  return request("/products/" + id + "/toggle-featured", {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(is_featured !== null ? { is_featured } : {}),
-  });
-}
-
-export async function batchActionProducts(ids, action, extra = {}) {
-  return request("/products/batch-action", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ids, action, ...extra }),
-  });
-}
-
 /* ============================== DASHBOARD METRICS ============================== */
 
 export async function fetchDashboardMetrics() {
@@ -491,12 +651,21 @@ export async function fetchDashboardMetrics() {
 /* ============================== COUPONS ============================== */
 
 export async function fetchCoupons() {
-  return request("/admin/coupons");
+  const res = await request("/admin/coupons");
+  return Array.isArray(res) ? res : (res && res.results ? res.results : []);
 }
 
 export async function createCoupon(payload) {
   return request("/admin/coupons", {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateCoupon(id, payload) {
+  return request("/admin/coupons/" + id, {
+    method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });

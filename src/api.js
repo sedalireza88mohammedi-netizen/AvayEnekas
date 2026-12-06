@@ -106,8 +106,8 @@ async function request(path, options = {}) {
       await new Promise((r) => setTimeout(r, 400));
       try {
         res = await doFetchOnce();
-      } catch {
-        throw new Error("خطا در ارتباط با سرور؛ از روشن بودن بکاند مطمئن شوید", { cause: networkErr });
+      } catch (retryErr) {
+        throw new Error("خطا در ارتباط با سرور؛ از روشن بودن بکاند مطمئن شوید", { cause: retryErr });
       }
     } else {
       throw new Error("خطا در ارتباط با سرور؛ از روشن بودن بکاند مطمئن شوید", { cause: networkErr });
@@ -228,20 +228,16 @@ export async function fetchProduct(id) {
 }
 
 export async function fetchCategories() {
-  const data = await request("/categories");
+  // درخت کامل دسته‌های اصلی: شامل id، نام، ترتیب و زیردسته‌ها برای مگامنو
+  const data = await request("/categories?full=true&parent_only=true");
   return Array.isArray(data) ? data : [];
 }
 
 /* ------------------------------ search suggestions ------------------------------ */
 
 export async function fetchPopularSearches(limit = 10) {
-  // بک‌اند فعلی اندپوینت عمومی «/popular-searches» را ندارد و ۴۰۴ می‌دهد؛
-  // همان لیستِ تنظیم‌شده در پنل ادمین از این مسیر خوانده می‌شود.
-  const data = await request("/admin/popular-searches");
-  return (Array.isArray(data) ? data : [])
-    .filter((item) => item && item.active !== false && item.term)
-    .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0))
-    .slice(0, limit);
+  const data = await request("/popular-searches?limit=" + limit);
+  return Array.isArray(data) ? data : [];
 }
 
 export async function recordSearch(term) {

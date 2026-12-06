@@ -1,29 +1,39 @@
 
-import React, { useState, useMemo, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  LayoutDashboard, Package, ShoppingCart, Users, BarChart3, Settings,
+  Package, ShoppingCart, Users,
   Search, Plus, Pencil, Trash2, X, ChevronDown, TrendingUp,
   DollarSign, ShoppingBag, AlertTriangle, Radio, Volume2,
-  ArrowUpRight, ArrowDownRight, Phone, Mail, Calendar, Package2,
-  CheckCircle2, Clock, XCircle, Truck, Menu, Bell, ImagePlus, Video,
-  RefreshCw, FileText, MessageSquareText, Send,
+  Phone, Mail, Calendar, Package2,
+  Menu, Bell, ImagePlus, Video, RefreshCw, FileText, MessageSquareText, Send,
   Star, Images, PlusCircle, MinusCircle, FolderOpen, MessagesSquare,
-  Layers, Check, Link2, SlidersHorizontal, Eye, EyeOff,
+  Layers, Check, SlidersHorizontal, Eye, EyeOff, LogOut, ShieldCheck,
 } from "lucide-react";
 import {
-  BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, PieChart, Pie, Cell,
 } from "recharts";
 import "./AdminPannel.css";
-import { getAccessToken, setAuth } from "../../auth";
-import { getProfile, sendOtpCode, verifyOtpCode } from "../../api";
+import { clearAuth, getAccessToken } from "../../auth";
+import { sendOtpCode, verifyOtpCode } from "../../api";
 import { toEnglishDigits } from "../../utils/digits";
+import { cx, toman, num, faDate, sortPopularSearches } from "./utils";
+import { Badge, Modal, Field, StatCard, FullScreenState } from "./ui";
 import {
-  API_BASE_URL,
+  NAV, ORDER_STATUSES, PAYMENT_STATUSES, ARTICLE_STATUSES, SPECIAL_SECTIONS,
+  SLIDER_TABS, PRODUCT_FLAGS, PIE_COLORS, CHART_INK,
+} from "./constants";
+import {
   CATEGORY_LIST,
+  faError,
+  uid,
+  adminLogin,
+  fetchAdminMe,
+  logoutAdmin,
   fetchProducts, createProduct, updateProduct, deleteProduct, updateProductSelection,
-  fetchOrders, updateOrderStatus,
-  fetchCustomers, setCustomerBlocked, deleteCustomer,
+  fetchProductVariants, createProductVariant, updateProductVariant, deleteProductVariant,
+  fetchOrders, updateOrderStatus, updateOrderAdmin,
+  fetchCustomers, setCustomerBlocked, deleteCustomer, fetchCustomerDetail,
   fetchPopularSearchesAdmin, createPopularSearch, updatePopularSearch, deletePopularSearch,
   fetchArticles, createArticle, updateArticle, deleteArticle,
   fetchAdminMessages, sendAdminMessage, deleteAdminMessage,
@@ -31,183 +41,65 @@ import {
   fetchCategorySlides, createCategorySlide, updateCategorySlide, deleteCategorySlide,
   fetchSectionSliders, createSectionSliderItem, updateSectionSliderItem, deleteSectionSlider,
   fetchAdminCategories, createAdminCategory, updateAdminCategory, deleteAdminCategory,
-  fetchAllReviews, deleteReview,
-  faError,
-} from "../AdminPannel/Api.jsx";
+  fetchAllReviews, deleteReview, updateReview,
+  fetchDashboardMetrics, fetchSiteSettings,
+} from "./api";
+import SiteSettings from "./tabs/SiteSettings";
+import Coupons from "./tabs/Coupons";
+import ContactMessages from "./tabs/ContactMessages";
+import Questions from "./tabs/Questions";
+import InvoiceModal from "./tabs/InvoiceModal";
 
-/**
- * @param {...(string|false|null|undefined)} classes
- * @returns {string}
- */
-function cx() {
-  var classes = [];
-  for (var i = 0; i < arguments.length; i++) {
-    if (arguments[i]) classes.push(arguments[i]);
-  }
-  return classes.join(" ");
-}
-
-/* ============================== CONSTANTS ============================== */
-
-const PIE_COLORS = ["#16181B", "#3F4247", "#6B7280", "#9CA3AF", "#C9CBCF", "#EDEEF0"];
-const CHART_INK = "#24262A";
-const ORDER_STATUSES = ["در انتظار پردازش", "در حال ارسال", "تحویل شده", "لغو شده"];
-
-/* ============================== HELPERS ============================== */
-
-const toman = (n) => n.toLocaleString("fa-IR") + " تومان";
-/* برخی اندپوینت‌های قدیمی بکاند فیلد count را برنمیگردانند؛
-   بدون این محافظ، صفحه «جستجوهای پرطرفدار» با خطای toLocaleString سفید میشد. */
-const num = (n) => (Number(n) || 0).toLocaleString("fa-IR");
-const sortPopularSearches = (list) =>
-  [...list].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id - b.id);
-
-const statusClass = (status) => {
-  switch (status) {
-    case "فعال": case "تحویل شده": case "پرداخت شده": case "منتشر شده": case "خوانده شده": return "badge badge--success";
-    case "در حال ارسال": case "جدید": return "badge badge--warning";
-    case "در انتظار پردازش": case "در انتظار": case "پیش‌نویس": return "badge badge--neutral";
-    case "لغو شده": case "ناموجود": case "بازگشت وجه": return "badge badge--danger";
-    default: return "badge badge--neutral";
-  }
-};
-
-const statusIcon = (status) => {
-  switch (status) {
-    case "تحویل شده": return <CheckCircle2 size={13} />;
-    case "در حال ارسال": return <Truck size={13} />;
-    case "در انتظار پردازش": return <Clock size={13} />;
-    case "لغو شده": return <XCircle size={13} />;
-    default: return null;
-  }
-};
-
-/* ============================== NAV CONFIG ============================== */
-
-const NAV = [
-  { key: "dashboard", label: "داشبورد", icon: LayoutDashboard },
-  { key: "products", label: "محصولات", icon: Package },
-  { key: "special", label: "شگفت‌انگیزها و محبوب‌ها", icon: Star },
-  { key: "sliders", label: "اسلایدرهای صفحه اصلی", icon: Images },
-  { key: "events", label: "رویدادهای ویژه (بخش‌های منو)", icon: Star },
-  { key: "categorySlides", label: "اسلایدر دسته‌بندی‌ها", icon: FolderOpen },
-  { key: "categories", label: "دسته‌بندی‌ها", icon: FolderOpen },
-  { key: "orders", label: "سفارش‌ها", icon: ShoppingCart },
-  { key: "customers", label: "مشتریان", icon: Users },
-  { key: "reviews", label: "دیدگاه‌ها", icon: MessagesSquare },
-  { key: "popularSearches", label: "جستجوهای پرطرفدار", icon: TrendingUp },
-  { key: "messages", label: "پیامک", icon: MessageSquareText },
-  { key: "articles", label: "مقالات", icon: FileText },
-  { key: "reports", label: "گزارش فروش", icon: BarChart3 },
-  { key: "settings", label: "تنظیمات", icon: Settings },
-];
-
-/* ============================== SHARED UI ============================== */
-
-function MeterBar({ level = 60 }) {
-  var safeLevel = Math.max(0, Math.min(100, level));
-  return (
-    <div className="meter" role="presentation">
-      <div className="meter-bar" style={{ width: safeLevel + "%" }} />
-    </div>
-  );
-}
-
-function StatCard({ icon: Icon, label, value, delta, positive, level, onClick }) {
-  const Comp = onClick ? "button" : "div";
-  return (
-    <Comp
-      type={onClick ? "button" : undefined}
-      onClick={onClick}
-      className={cx("stat-card", onClick && "stat-card--clickable")}
-    >
-      <div className="stat-card-top">
-        <div className="stat-icon"><Icon size={18} /></div>
-        {delta && (
-          <span className={cx("stat-delta", positive ? "is-positive" : "is-negative")}>
-            {positive ? <ArrowUpRight size={12} aria-hidden="true" /> : <ArrowDownRight size={12} aria-hidden="true" />}
-            {delta}
-          </span>
-        )}
-      </div>
-      <p className="stat-label">{label}</p>
-      <p className="stat-value mono">{value}</p>
-      <MeterBar level={level} />
-    </Comp>
-  );
-}
-
-function Badge({ status }) {
-  return (
-    <span className={statusClass(status)}>
-      {statusIcon(status)}
-      {status}
-    </span>
-  );
-}
-
-function Modal({ title, onClose, children }) {
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h3>{title}</h3>
-          <button type="button" onClick={onClose} className="icon-btn" aria-label="بستن پنجره">
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
-        <div className="modal-body">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-function Field({ label, children }) {
-  return (
-    <div className="field">
-      <label>{label}</label>
-      {children}
-    </div>
-  );
-}
-
-function FullScreenState({ kind, message, onRetry }) {
-  return (
-    <div className="full-screen-state">
-      {kind === "loading" ? (
-        <>
-          <div className="spinner" role="status" aria-label="در حال بارگذاری" />
-          <p className="bold">در حال بارگذاری اطلاعات پنل...</p>
-        </>
-      ) : (
-        <>
-          <AlertTriangle size={30} />
-          <p className="bold">خطا در دریافت اطلاعات از سرور</p>
-          <p>{message}</p>
-          {onRetry && (
-            <button type="button" onClick={onRetry} className="btn btn-primary">
-              <RefreshCw size={15} aria-hidden="true" /> تلاش مجدد
-            </button>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
-function AdminLoginForm({ onLoginSuccess, notice = "" }) {
+function AdminLoginForm({ onLoginSuccess }) {
+  const [method, setMethod] = useState("password"); // password | otp
   const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const [step, setStep] = useState("phone");
+  const [otpStep, setOtpStep] = useState("phone"); // phone | code
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
 
-  const handleSendCode = async (e) => {
-    e.preventDefault();
+  const normalizedPhone = () => toEnglishDigits(phone).replace(/\s/g, "");
+
+  const loadAdmin = async () => {
+    const me = await fetchAdminMe();
+    if (!me || !(me.is_staff || me.is_superuser)) {
+      throw new Error("این حساب دسترسی مدیریت ندارد؛ با شماره مدیر وارد شوید");
+    }
+    return me;
+  };
+
+  const handlePasswordLogin = async (event) => {
+    event.preventDefault();
     setError("");
     setInfo("");
-    const value = toEnglishDigits(phone).replace(/\s/g, "");
+    const value = normalizedPhone();
+    if (!/^09\d{9}$/.test(value)) {
+      setError("شماره موبایل مدیر را درست وارد کنید");
+      return;
+    }
+    if (!password.trim()) {
+      setError("رمز عبور را وارد کنید");
+      return;
+    }
+    setLoading(true);
+    try {
+      await adminLogin(value, password);
+      const me = await loadAdmin();
+      onLoginSuccess(me);
+    } catch (err) {
+      setError(faError(err, "ورود به پنل مدیریت انجام نشد"));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSendCode = async (event) => {
+    event.preventDefault();
+    setError("");
+    setInfo("");
+    const value = normalizedPhone();
     if (!/^09\d{9}$/.test(value)) {
       setError("شماره موبایل مدیر را درست وارد کنید");
       return;
@@ -216,8 +108,8 @@ function AdminLoginForm({ onLoginSuccess, notice = "" }) {
     try {
       await sendOtpCode(value);
       setPhone(value);
-      setStep("code");
-      setInfo("کد تایید به شماره مدیر ارسال شد");
+      setOtpStep("code");
+      setInfo("کد تأیید به شماره مدیر ارسال شد");
     } catch (err) {
       setError(faError(err, "ارسال کد انجام نشد؛ کمی بعد دوباره تلاش کنید"));
     } finally {
@@ -225,34 +117,34 @@ function AdminLoginForm({ onLoginSuccess, notice = "" }) {
     }
   };
 
-  const handleVerify = async (e) => {
-    e.preventDefault();
+  const handleVerifyCode = async (event) => {
+    event.preventDefault();
     setError("");
     setInfo("");
     const cleanCode = toEnglishDigits(code).trim();
     if (!/^\d{5,6}$/.test(cleanCode)) {
-      setError("کد تایید را به درستی وارد کنید");
+      setError("کد تأیید را درست وارد کنید");
       return;
     }
     setLoading(true);
     try {
-      const res = await verifyOtpCode(phone, cleanCode);
-      if (!res || !res.tokens || !res.tokens.access) {
-        throw new Error("توکن ورود دریافت نشد");
-      }
-      const profile = await getProfile();
-      const isAdmin = Boolean(
-        profile && (profile.IsAdmin || profile.is_staff || profile.is_superuser),
-      );
-      if (!isAdmin) {
-        throw new Error("این حساب دسترسی مدیریت ندارد؛ با شماره مدیر وارد شوید");
-      }
-      onLoginSuccess();
+      await verifyOtpCode(phone, cleanCode);
+      const me = await loadAdmin();
+      onLoginSuccess(me);
     } catch (err) {
+      clearAuth();
       setError(faError(err, "ورود به پنل مدیریت انجام نشد"));
     } finally {
       setLoading(false);
     }
+  };
+
+  const switchMethod = (next) => {
+    setMethod(next);
+    setError("");
+    setInfo("");
+    setOtpStep("phone");
+    setCode("");
   };
 
   return (
@@ -260,17 +152,67 @@ function AdminLoginForm({ onLoginSuccess, notice = "" }) {
       <div className="card admin-login-card">
         <div style={{ textAlign: "center", marginBottom: 24 }}>
           <div style={{ display: "inline-flex", padding: 12, borderRadius: "50%", background: "rgba(255,255,255,0.06)", marginBottom: 12 }}>
-            <Settings size={28} />
+            <ShieldCheck size={28} />
           </div>
           <h2 style={{ fontSize: "1.3rem", fontWeight: "bold" }}>ورود به پنل مدیریت آوای انعکاس</h2>
-          <p className="muted small" style={{ marginTop: 6 }}>
-            فقط حساب مدیر می‌تواند تغییرات فروشگاه را ذخیره کند.
-          </p>
+          <p className="muted small" style={{ marginTop: 6 }}>ورود فقط برای حساب‌های دارای دسترسی مدیریت مجاز است</p>
         </div>
-        {notice && <p className="form-error" style={{ marginBottom: 12 }}>{notice}</p>}
-        {error && <p className="form-error" style={{ marginBottom: 12 }}>{error}</p>}
-        {info && <p className="muted small" style={{ marginBottom: 12 }}>{info}</p>}
-        {step === "phone" ? (
+
+        <div className="login-methods" role="tablist" aria-label="روش ورود">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={method === "password"}
+            className={cx("login-method", method === "password" && "is-active")}
+            onClick={() => switchMethod("password")}
+          >
+            رمز عبور
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={method === "otp"}
+            className={cx("login-method", method === "otp" && "is-active")}
+            onClick={() => switchMethod("otp")}
+          >
+            کد پیامکی
+          </button>
+        </div>
+
+        {error && <p className="form-error" style={{ marginBottom: 16 }}>{error}</p>}
+        {info && <p className="form-success" style={{ marginBottom: 16 }}>{info}</p>}
+
+        {method === "password" ? (
+          <form onSubmit={handlePasswordLogin} className="stack">
+            <Field label="شماره موبایل مدیر">
+              <input
+                type="tel"
+                className="mono"
+                dir="ltr"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="09120000000"
+                autoComplete="username"
+                required
+              />
+            </Field>
+            <Field label="رمز عبور مدیر">
+              <input
+                type="password"
+                className="mono"
+                dir="ltr"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="رمز عبور مدیر"
+                autoComplete="current-password"
+                required
+              />
+            </Field>
+            <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} disabled={loading}>
+              {loading ? "در حال ورود..." : "ورود به پنل مدیریت"}
+            </button>
+          </form>
+        ) : otpStep === "phone" ? (
           <form onSubmit={handleSendCode} className="stack">
             <Field label="شماره موبایل مدیر">
               <input
@@ -278,25 +220,31 @@ function AdminLoginForm({ onLoginSuccess, notice = "" }) {
                 className="mono"
                 dir="ltr"
                 value={phone}
-                onChange={(e) => setPhone(toEnglishDigits(e.target.value))}
+                onChange={(e) => setPhone(e.target.value)}
                 placeholder="09120000000"
+                autoComplete="username"
                 required
               />
             </Field>
             <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} disabled={loading}>
-              {loading ? "در حال ارسال کد..." : "ارسال کد تایید"}
+              {loading ? "در حال ارسال..." : "ارسال کد تأیید"}
             </button>
           </form>
         ) : (
-          <form onSubmit={handleVerify} className="stack">
-            <Field label="کد تایید">
+          <form onSubmit={handleVerifyCode} className="stack">
+            <p className="muted small" style={{ margin: 0 }}>
+              کد ارسال‌شده به <span className="mono" dir="ltr">{phone}</span> را وارد کنید.
+            </p>
+            <Field label="کد تأیید">
               <input
-                type="tel"
                 className="mono"
                 dir="ltr"
+                inputMode="numeric"
+                maxLength={6}
                 value={code}
-                onChange={(e) => setCode(toEnglishDigits(e.target.value))}
-                placeholder="کد ۵ رقمی"
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="12345"
+                autoComplete="one-time-code"
                 required
               />
             </Field>
@@ -305,15 +253,17 @@ function AdminLoginForm({ onLoginSuccess, notice = "" }) {
             </button>
             <button
               type="button"
-              className="link-btn"
-              style={{ textAlign: "center" }}
-              onClick={() => { setStep("phone"); setCode(""); setError(""); setInfo(""); }}
+              className="btn btn-ghost"
+              style={{ width: "100%", justifyContent: "center" }}
+              onClick={() => { setOtpStep("phone"); setCode(""); setError(""); setInfo(""); }}
+              disabled={loading}
             >
-              ویرایش شماره
+              تغییر شماره موبایل
             </button>
           </form>
         )}
-        <div style={{ textAlign: "center", marginTop: 12 }}>
+
+        <div style={{ textAlign: "center", marginTop: 16 }}>
           <a href="/" className="muted small" style={{ textDecoration: "none" }}>← بازگشت به صفحه اصلی فروشگاه</a>
         </div>
       </div>
@@ -323,14 +273,22 @@ function AdminLoginForm({ onLoginSuccess, notice = "" }) {
 
 /* ============================== DASHBOARD ============================== */
 
-function Dashboard({ products, categories, reviews, messages, orders, onGoProducts, onGoOrders }) {
-  const lowStock = products.filter((p) => p.stock > 0 && p.stock <= p.threshold).length;
-  const outOfStock = products.filter((p) => p.stock === 0).length;
-  const selectedCount = products.filter((p) =>
-    p.Empressive || p.is_popular || p.is_trending || p.is_best_seller,
+function Dashboard({ metrics, products, orders, onGo, onGoOrders }) {
+  const summary = metrics?.summary || {};
+  const recentOrders = metrics?.recent_orders || orders || [];
+  const lowStockAlerts = metrics?.low_stock_alerts || [];
+  const ordersByStatus = metrics?.orders_by_status || {};
+
+  const totalProducts = summary.total_products ?? products.length;
+  const totalCustomers = summary.total_customers ?? 0;
+  const totalRevenue = summary.total_revenue ?? 0;
+  const totalOrders = summary.total_orders ?? (orders || []).length;
+  const pendingOrders = ordersByStatus["در انتظار پردازش"] ?? 0;
+  const inventoryValue = summary.total_inventory_value ?? 0;
+
+  const flagCount = products.filter(
+    (p) => p.Empressive || p.is_popular || p.is_trending || p.is_best_seller,
   ).length;
-  const pendingOrders = (orders || []).filter((o) => o.status === "در انتظار پردازش").length;
-  const salesTotal = (orders || []).reduce((s, o) => s + (o.total || 0), 0);
 
   const stockBadge = (p) => {
     const cls = p.stock === 0 ? "badge--danger" : p.stock <= p.threshold ? "badge--warning" : "badge--success";
@@ -341,42 +299,93 @@ function Dashboard({ products, categories, reviews, messages, orders, onGoProduc
   return (
     <div className="stack">
       <div className="stats-grid">
-        <StatCard icon={Package} label="تعداد محصولات" value={num(products.length)} delta={`${num(selectedCount)} ویژه/محبوب`} level={86} onClick={onGoProducts} />
-        <StatCard icon={FolderOpen} label="دسته‌بندی‌ها" value={num(categories.length)} delta="دسته فعال" level={64} />
-        <StatCard icon={MessagesSquare} label="دیدگاه‌ها" value={num(reviews.length)} delta="نظر ثبت‌شده" level={52} />
-        <StatCard icon={MessageSquareText} label="پیام‌های صندوق" value={num(messages.length)} delta="پیام کاربران" level={40} />
-        <StatCard icon={ShoppingCart} label="سفارش‌ها" value={num((orders || []).length)} delta={`${num(pendingOrders)} در انتظار پردازش`} level={70} onClick={() => onGoOrders && onGoOrders("همه")} />
-        <StatCard icon={DollarSign} label="مجموع فروش" value={toman(salesTotal)} delta="از سفارش‌های ثبت‌شده" level={58} onClick={() => onGoOrders && onGoOrders("همه")} />
-        <StatCard icon={Package2} label="کم‌موجودی" value={num(lowStock)} delta="اقلام رو به اتمام" positive={false} level={28} onClick={onGoProducts} />
-        <StatCard icon={XCircle} label="ناموجود" value={num(outOfStock)} delta="اقلام بدون موجودی" positive={false} level={12} onClick={onGoProducts} />
+        <StatCard icon={DollarSign} label="فروش کل" value={toman(totalRevenue)} delta="سفارش‌های پرداخت‌شده" positive level={82} onClick={() => onGoOrders && onGoOrders("همه")} />
+        <StatCard icon={ShoppingCart} label="سفارش‌ها" value={num(totalOrders)} delta={`${num(pendingOrders)} در انتظار پردازش`} level={70} onClick={() => onGoOrders && onGoOrders("همه")} />
+        <StatCard icon={Package} label="محصولات" value={num(totalProducts)} delta={`${num(flagCount)} ویژه/محبوب/ترند`} level={86} onClick={() => onGo("products")} />
+        <StatCard icon={Users} label="مشتریان" value={num(totalCustomers)} delta="حساب فعال" level={58} onClick={() => onGo("customers")} />
+        <StatCard icon={Package2} label="کم‌موجودی" value={num(summary.low_stock_count ?? 0)} delta="اقلام رو به اتمام" positive={false} level={28} onClick={() => onGo("products")} />
+        <StatCard icon={MessagesSquare} label="دیدگاه‌های در انتظار" value={num(summary.pending_reviews_count ?? 0)} delta="نیازمند تأیید" level={44} onClick={() => onGo("reviews")} />
+        <StatCard icon={MessageSquareText} label="پرسش‌های بی‌پاسخ" value={num(summary.unanswered_questions_count ?? 0)} delta="نیازمند پاسخ" level={36} onClick={() => onGo("questions")} />
+        <StatCard icon={Mail} label="پیام‌های تماس" value={num(summary.pending_messages_count ?? 0)} delta="در انتظار پاسخ" level={30} onClick={() => onGo("contactMessages")} />
+      </div>
+
+      <div className="info-note">
+        <TrendingUp size={15} aria-hidden="true" />
+        <span>
+          ارزش کل موجودی انبار: <strong className="mono">{toman(inventoryValue)}</strong>
+          {" · "}کوپن‌های فعال: <strong className="mono">{num(summary.active_coupons_count ?? 0)}</strong>
+        </span>
       </div>
 
       <div className="card table-card">
-        <div className="table-card-header"><h2>وضعیت کاتالوگ</h2></div>
+        <div className="table-card-header"><h2>آخرین سفارش‌ها</h2></div>
         <div className="table-scroll">
           <table className="data-table">
             <thead>
-              <tr>
-                <th>محصول</th><th>دسته</th><th>قیمت</th><th>موجودی</th><th>وضعیت</th>
-              </tr>
+              <tr><th>شماره</th><th>مشتری</th><th>تاریخ</th><th>اقلام</th><th>مبلغ</th><th>وضعیت</th><th>پرداخت</th></tr>
             </thead>
             <tbody>
-              {products.slice(0, 6).map((p) => (
-                <tr key={p.id}>
-                  <td className="bold">{p.name}</td>
-                  <td className="muted small">{p.category}</td>
-                  <td className="mono bold">{toman(p.price)}</td>
-                  <td className="mono">{p.stock}</td>
-                  <td>{stockBadge(p)}</td>
+              {recentOrders.slice(0, 6).map((o) => (
+                <tr key={o.id}>
+                  <td className="mono bold">{o.id}</td>
+                  <td>{o.customer}</td>
+                  <td className="mono muted small">{o.date}</td>
+                  <td className="mono">{num(o.items)}</td>
+                  <td className="mono bold">{toman(o.total)}</td>
+                  <td><Badge status={o.status} /></td>
+                  <td><Badge status={o.payment} /></td>
                 </tr>
               ))}
-              {products.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="empty-row">محصولی ثبت نشده است</td>
-                </tr>
+              {recentOrders.length === 0 && (
+                <tr><td colSpan={7} className="empty-row">سفارشی ثبت نشده است</td></tr>
               )}
             </tbody>
           </table>
+        </div>
+      </div>
+
+      <div className="dash-grid">
+        <div className="card table-card">
+          <div className="table-card-header"><h2>هشدار موجودی</h2></div>
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead><tr><th>محصول</th><th>موجودی</th><th>آستانه</th></tr></thead>
+              <tbody>
+                {lowStockAlerts.map((p) => (
+                  <tr key={p.id}>
+                    <td className="bold small">{p.name}</td>
+                    <td className="mono">{num(p.stock)}</td>
+                    <td className="mono muted">{num(p.threshold)}</td>
+                  </tr>
+                ))}
+                {lowStockAlerts.length === 0 && (
+                  <tr><td colSpan={3} className="empty-row">همه کالاها موجودی کافی دارند</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="card table-card">
+          <div className="table-card-header"><h2>وضعیت کاتالوگ</h2></div>
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead><tr><th>محصول</th><th>قیمت</th><th>موجودی</th><th>وضعیت</th></tr></thead>
+              <tbody>
+                {products.slice(0, 6).map((p) => (
+                  <tr key={p.id}>
+                    <td className="bold small">{p.name}</td>
+                    <td className="mono small">{toman(p.price)}</td>
+                    <td className="mono">{num(p.stock)}</td>
+                    <td>{stockBadge(p)}</td>
+                  </tr>
+                ))}
+                {products.length === 0 && (
+                  <tr><td colSpan={4} className="empty-row">محصولی ثبت نشده است</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
@@ -385,46 +394,111 @@ function Dashboard({ products, categories, reviews, messages, orders, onGoProduc
 
 /* ============================== PRODUCTS ============================== */
 
-const EMPTY_FORM = { name: "", category: CATEGORY_LIST[0], sku: "", price: "", discountPercent: "", stock: "", threshold: "5", rating: "5", description: "", images: [], video: null };
+const EMPTY_FORM = {
+  name: "",
+  subtitle: "",
+  brand: "",
+  category: CATEGORY_LIST[0],
+  sku: "",
+  price: "",
+  discountPercent: "",
+  stock: "",
+  threshold: "5",
+  rating: "5",
+  weightGrams: "0",
+  isActive: true,
+  description: "",
+  specifications: [],
+  images: [],
+  video: null,
+};
 
-function Products({ products, onCreate, onUpdate, onDelete, onQuickRating }) {
+const EMPTY_VARIANT = { title: "", sku: "", price_override: "", stock: "0", is_active: true };
+
+function Products({ products, categories, onCreate, onUpdate, onDelete, onQuickRating, onToggleFlag }) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("همه");
+  const [flagFilter, setFlagFilter] = useState("همه");
   const [modal, setModal] = useState(null);
   const [deleteId, setDeleteId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [formError, setFormError] = useState("");
+  const [flagBusy, setFlagBusy] = useState(null);
+
+  const [variants, setVariants] = useState([]);
+  const [variantForm, setVariantForm] = useState(EMPTY_VARIANT);
+  const [variantBusy, setVariantBusy] = useState(false);
+  const [variantError, setVariantError] = useState("");
+
+  const categoryOptions = useMemo(() => {
+    const names = new Set(CATEGORY_LIST);
+    (categories || []).forEach((c) => { if (c && c.name) names.add(c.name); });
+    (products || []).forEach((p) => { if (p.category) names.add(p.category); });
+    return Array.from(names).sort((a, b) => a.localeCompare(b, "fa"));
+  }, [categories, products]);
 
   const filtered = useMemo(() => products.filter((p) => {
-    const matchSearch = p.name.includes(search) || p.sku.toLowerCase().includes(search.toLowerCase());
+    const term = search.trim().toLowerCase();
+    const matchSearch =
+      !term ||
+      String(p.name || "").toLowerCase().includes(term) ||
+      String(p.sku || "").toLowerCase().includes(term) ||
+      String(p.brand || "").toLowerCase().includes(term);
     const matchCat = category === "همه" || p.category === category;
-    return matchSearch && matchCat;
-  }), [products, search, category]);
+    const matchFlag = flagFilter === "همه" || Boolean(p[flagFilter]);
+    return matchSearch && matchCat && matchFlag;
+  }), [products, search, category, flagFilter]);
 
-  const openAdd = () => { setForm(EMPTY_FORM); setFormError(""); setModal({ mode: "add" }); };
+  const openAdd = () => {
+    setForm({ ...EMPTY_FORM, category: categoryOptions[0] || CATEGORY_LIST[0] });
+    setFormError("");
+    setVariants([]);
+    setVariantError("");
+    setModal({ mode: "add" });
+  };
+
   const openEdit = (p) => {
     const discountPercent =
       p.oldPrice && Number(p.oldPrice) > 0 && Number(p.price) > 0 && Number(p.oldPrice) > Number(p.price)
         ? Math.round((1 - Number(p.price) / Number(p.oldPrice)) * 100)
         : "";
+    const specs = p.specifications && typeof p.specifications === "object"
+      ? Object.entries(p.specifications).map(([key, value]) => ({ key, value: String(value ?? "") }))
+      : [];
     setForm({
-      name: p.name, category: p.category, sku: p.sku, price: p.price, discountPercent,
-      stock: p.stock, threshold: p.threshold,
+      name: p.name || "",
+      subtitle: p.subtitle || "",
+      brand: p.brand || "",
+      category: p.category || "",
+      sku: p.sku || "",
+      price: p.price ?? "",
+      discountPercent,
+      stock: p.stock ?? 0,
+      threshold: p.threshold ?? 5,
       rating: p.rating != null ? p.rating : "5",
+      weightGrams: p.weight_grams ?? 0,
+      isActive: p.is_active !== false,
       description: p.description || "",
+      specifications: specs,
       images: (p.images || []).map((img) => ({ ...img })),
       video: p.video ? { ...p.video } : null,
     });
+    setVariants(p.variants || []);
+    setVariantForm(EMPTY_VARIANT);
+    setVariantError("");
     setFormError("");
     setModal({ mode: "edit", product: p });
+    fetchProductVariants(p.id)
+      .then((rows) => setVariants(Array.isArray(rows) ? rows : []))
+      .catch(() => { /* فهرست اولیه کافی است */ });
   };
 
   const handleImageUpload = (e) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
-    const newImages = files.map((file) => ({ id: file.name + "-" + file.size + "-" + Date.now(), url: URL.createObjectURL(file), name: file.name, file }));
+    const newImages = files.map((file) => ({ id: uid(), url: URL.createObjectURL(file), name: file.name, file }));
     setForm((f) => ({ ...f, images: [...f.images, ...newImages] }));
     e.target.value = "";
   };
@@ -438,22 +512,50 @@ function Products({ products, onCreate, onUpdate, onDelete, onQuickRating }) {
     e.target.value = "";
   };
 
-const removeVideo = () => setForm((f) => ({ ...f, video: null }));
+  const removeVideo = () => setForm((f) => ({ ...f, video: null }));
+
+  const addSpecRow = () => setForm((f) => ({ ...f, specifications: [...f.specifications, { key: "", value: "" }] }));
+  const updateSpecRow = (index, field, value) =>
+    setForm((f) => ({
+      ...f,
+      specifications: f.specifications.map((row, i) => (i === index ? { ...row, [field]: value } : row)),
+    }));
+  const removeSpecRow = (index) =>
+    setForm((f) => ({ ...f, specifications: f.specifications.filter((_, i) => i !== index) }));
 
   const submit = async () => {
-    if (!form.name || !form.sku || !form.price) return;
+    if (!form.name.trim() || !form.sku.trim() || !form.category.trim()) {
+      setFormError("نام، دسته‌بندی و کد کالا الزامی هستند");
+      return;
+    }
+    if (!form.price || Number(form.price) <= 0) {
+      setFormError("قیمت محصول باید بزرگ‌تر از صفر باشد");
+      return;
+    }
+
+    const specifications = {};
+    form.specifications.forEach((row) => {
+      const key = String(row.key || "").trim();
+      if (key) specifications[key] = String(row.value || "").trim();
+    });
+
     setSubmitting(true);
     setFormError("");
     const payload = {
-      name: form.name,
-      category: form.category,
-      sku: form.sku,
+      name: form.name.trim(),
+      subtitle: form.subtitle.trim(),
+      brand: form.brand.trim(),
+      category: form.category.trim(),
+      sku: form.sku.trim(),
       price: form.price,
       discountPercent: form.discountPercent,
       stock: form.stock,
       threshold: form.threshold,
       rating: form.rating,
+      weightGrams: form.weightGrams,
+      isActive: form.isActive,
       description: form.description,
+      specifications,
       imageFiles: form.images.filter((img) => img.file).map((img) => img.file),
       keepImageUrls: form.images.filter((img) => !img.file).map((img) => img.url),
       videoFile: form.video && form.video.file ? form.video.file : null,
@@ -485,18 +587,87 @@ const removeVideo = () => setForm((f) => ({ ...f, video: null }));
     }
   };
 
+  const quickToggleFlag = async (product, flag) => {
+    setFlagBusy(product.id + flag);
+    try {
+      await onToggleFlag(product, flag, !product[flag]);
+    } catch (err) {
+      setFormError(faError(err, "تغییر وضعیت محصول ناموفق بود"));
+    } finally {
+      setFlagBusy(null);
+    }
+  };
+
+  const addVariant = async () => {
+    if (!modal || modal.mode !== "edit") return;
+    if (!variantForm.title.trim()) {
+      setVariantError("عنوان تنوع (مثلاً رنگ یا مدل) الزامی است");
+      return;
+    }
+    setVariantBusy(true);
+    setVariantError("");
+    try {
+      const created = await createProductVariant(modal.product.id, {
+        title: variantForm.title.trim(),
+        sku: variantForm.sku.trim(),
+        price_override: variantForm.price_override === "" ? null : variantForm.price_override,
+        stock: variantForm.stock || 0,
+        is_active: variantForm.is_active,
+      });
+      setVariants((prev) => [...prev, created]);
+      setVariantForm(EMPTY_VARIANT);
+    } catch (err) {
+      setVariantError(faError(err, "افزودن تنوع ناموفق بود"));
+    } finally {
+      setVariantBusy(false);
+    }
+  };
+
+  const removeVariant = async (variant) => {
+    setVariantBusy(true);
+    setVariantError("");
+    try {
+      await deleteProductVariant(variant.id);
+      setVariants((prev) => prev.filter((row) => row.id !== variant.id));
+    } catch (err) {
+      setVariantError(faError(err, "حذف تنوع ناموفق بود"));
+    } finally {
+      setVariantBusy(false);
+    }
+  };
+
+  const toggleVariant = async (variant) => {
+    setVariantBusy(true);
+    setVariantError("");
+    try {
+      const updated = await updateProductVariant(variant.id, { is_active: !variant.is_active });
+      setVariants((prev) => prev.map((row) => (row.id === variant.id ? updated : row)));
+    } catch (err) {
+      setVariantError(faError(err, "تغییر وضعیت تنوع ناموفق بود"));
+    } finally {
+      setVariantBusy(false);
+    }
+  };
+
   return (
     <div className="stack">
       <div className="toolbar">
         <div className="toolbar-filters">
           <div className="search-box">
             <Search size={16} />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جستجوی محصول یا کد..." />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جستجوی نام، کد کالا یا برند..." />
           </div>
           <div className="select-box">
             <select value={category} onChange={(e) => setCategory(e.target.value)}>
               <option>همه</option>
-              {CATEGORY_LIST.map((c) => <option key={c}>{c}</option>)}
+              {categoryOptions.map((c) => <option key={c}>{c}</option>)}
+            </select>
+            <ChevronDown size={15} />
+          </div>
+          <div className="select-box">
+            <select value={flagFilter} onChange={(e) => setFlagFilter(e.target.value)}>
+              <option value="همه">همه محصولات</option>
+              {PRODUCT_FLAGS.map((flag) => <option key={flag.key} value={flag.key}>{flag.label}</option>)}
             </select>
             <ChevronDown size={15} />
           </div>
@@ -506,28 +677,44 @@ const removeVideo = () => setForm((f) => ({ ...f, video: null }));
         </button>
       </div>
 
+      {formError && !modal && <p className="form-error">{formError}</p>}
+
       <div className="card table-card">
+        <div className="table-card-header">
+          <h2>محصولات ({num(filtered.length)})</h2>
+          <span className="muted small">برای نمایش/پنهان‌سازی در بخش‌های ویژه روی برچسب‌ها بزنید.</span>
+        </div>
         <div className="table-scroll">
           <table className="data-table">
             <thead>
               <tr>
-                <th>تصویر</th><th>محصول</th><th>دسته‌بندی</th><th>کد کالا</th><th>قیمت</th><th>موجودی</th><th>امتیاز</th><th>وضعیت</th><th></th>
+                <th>محصول</th><th>قیمت</th><th>موجودی</th><th>امتیاز</th><th>بخش‌های ویژه</th><th>وضعیت</th><th></th>
               </tr>
             </thead>
             <tbody>
               {filtered.map((p) => (
                 <tr key={p.id}>
                   <td>
-                    {p.images && p.images.length > 0 ? (
-                      <img src={p.images[0].url} alt="" className="table-thumb" />
-                    ) : (
-                      <div className="table-thumb table-thumb--empty"><Package size={14} /></div>
-                    )}
+                    <div className="product-cell">
+                      {p.images && p.images.length > 0 ? (
+                        <img src={p.images[0].url} alt="" className="table-thumb" />
+                      ) : (
+                        <div className="table-thumb table-thumb--empty"><Package size={14} /></div>
+                      )}
+                      <div className="product-cell-body">
+                        <p className="bold">{p.name}</p>
+                        <p className="muted small">
+                          {p.category}
+                          <span className="mono"> · {p.sku}</span>
+                          {p.brand ? " · " + p.brand : ""}
+                        </p>
+                      </div>
+                    </div>
                   </td>
-                  <td className="bold cell-wide">{p.name}</td>
-                  <td className="muted">{p.category}</td>
-                  <td className="mono muted">{p.sku}</td>
-                  <td className="mono bold">{toman(p.price)}</td>
+                  <td className="mono bold">
+                    {toman(p.price)}
+                    {p.discount > 0 && <span className="badge badge--danger" style={{ marginInlineStart: 6 }}>{num(p.discount)}٪</span>}
+                  </td>
                   <td>
                     <span
                       className={cx(
@@ -550,22 +737,44 @@ const removeVideo = () => setForm((f) => ({ ...f, video: null }));
                       </button>
                     </div>
                   </td>
-                  <td><Badge status={p.status} /></td>
+                  <td>
+                    <div className="flag-toggles">
+                      {PRODUCT_FLAGS.map((flag) => {
+                        const active = Boolean(p[flag.key]);
+                        return (
+                          <button
+                            key={flag.key}
+                            type="button"
+                            className={cx("flag-chip", active && "is-active")}
+                            disabled={flagBusy === p.id + flag.key}
+                            onClick={() => quickToggleFlag(p, flag.key)}
+                            title={active ? "حذف از " + flag.label : "افزودن به " + flag.label}
+                            aria-pressed={active}
+                          >
+                            {flag.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </td>
+                  <td>
+                    <span className={cx("badge", p.is_active === false ? "badge--danger" : "badge--success")}>
+                      {p.is_active === false ? "غیرفعال" : "فعال"}
+                    </span>
+                  </td>
                   <td>
                     <div className="row-actions">
                       <button type="button" onClick={() => openEdit(p)} className="icon-btn" aria-label={"ویرایش " + p.name}>
                         <Pencil size={14} aria-hidden="true" />
                       </button>
-
-
-<button type="button" onClick={() => setDeleteId(p.id)} className="icon-btn icon-btn--danger" aria-label={"حذف " + p.name}>
+                      <button type="button" onClick={() => setDeleteId(p.id)} className="icon-btn icon-btn--danger" aria-label={"حذف " + p.name}>
                         <Trash2 size={14} aria-hidden="true" />
                       </button>
                     </div>
                   </td>
                 </tr>
               ))}
-              {filtered.length === 0 && <tr><td colSpan={9} className="empty-row">محصولی با این مشخصات پیدا نشد</td></tr>}
+              {filtered.length === 0 && <tr><td colSpan={7} className="empty-row">محصولی با این مشخصات پیدا نشد</td></tr>}
             </tbody>
           </table>
         </div>
@@ -579,17 +788,32 @@ const removeVideo = () => setForm((f) => ({ ...f, video: null }));
             <input disabled={submitting} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="مثلاً اسپیکر مانیتورینگ استودیویی" />
           </Field>
           <div className="field-grid">
+            <Field label="زیرعنوان / نام لاتین">
+              <input disabled={submitting} value={form.subtitle} onChange={(e) => setForm({ ...form, subtitle: e.target.value })} placeholder="مثلاً Yamaha HS5" />
+            </Field>
+            <Field label="برند">
+              <input disabled={submitting} value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} placeholder="مثلاً Yamaha" />
+            </Field>
+          </div>
+          <div className="field-grid">
             <Field label="دسته‌بندی">
-              <select disabled={submitting} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-                {CATEGORY_LIST.map((c) => <option key={c}>{c}</option>)}
-              </select>
+              <input
+                list="admin-category-options"
+                disabled={submitting}
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                placeholder="انتخاب یا نام جدید"
+              />
+              <datalist id="admin-category-options">
+                {categoryOptions.map((c) => <option key={c} value={c} />)}
+              </datalist>
             </Field>
             <Field label="کد کالا (SKU)">
               <input disabled={submitting} className="mono" value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} placeholder="SPK-1010" />
             </Field>
           </div>
           <div className="field-grid">
-            <Field label="قیمت (تومان)">
+            <Field label="قیمت فروش (تومان)">
               <input disabled={submitting} type="number" className="mono" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
             </Field>
             <Field label="درصد تخفیف (اختیاری)">
@@ -620,6 +844,23 @@ const removeVideo = () => setForm((f) => ({ ...f, video: null }));
             </Field>
           </div>
 
+          <div className="field-grid">
+            <Field label="وزن (گرم)">
+              <input disabled={submitting} type="number" min="0" className="mono" value={form.weightGrams} onChange={(e) => setForm({ ...form, weightGrams: e.target.value })} />
+            </Field>
+            <Field label="وضعیت نمایش در فروشگاه">
+              <label className="radio-label">
+                <input
+                  type="checkbox"
+                  checked={form.isActive}
+                  onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+                  disabled={submitting}
+                />
+                محصول فعال باشد
+              </label>
+            </Field>
+          </div>
+
           <Field label="امتیاز محصول (۰ تا ۵)">
             <div className="rating-stepper">
               <button type="button" disabled={submitting} onClick={() => setForm((f) => ({ ...f, rating: Math.max(0, (Number(f.rating) || 0) - 0.5) }))} aria-label="کاهش امتیاز">
@@ -643,6 +884,33 @@ const removeVideo = () => setForm((f) => ({ ...f, video: null }));
               placeholder="مشخصات فنی، ویژگی‌ها و توضیح کامل محصول..."
             />
             <p className="muted small" style={{ textAlign: "left", marginTop: 4 }}>{num(form.description.length)} کاراکتر</p>
+          </Field>
+
+          <Field label={"مشخصات فنی (کلید / مقدار)" + (form.specifications.length ? " (" + num(form.specifications.length) + ")" : "")}>
+            <div className="spec-rows">
+              {form.specifications.map((row, index) => (
+                <div key={index} className="spec-row">
+                  <input
+                    disabled={submitting}
+                    value={row.key}
+                    onChange={(e) => updateSpecRow(index, "key", e.target.value)}
+                    placeholder="مثلاً توان"
+                  />
+                  <input
+                    disabled={submitting}
+                    value={row.value}
+                    onChange={(e) => updateSpecRow(index, "value", e.target.value)}
+                    placeholder="مثلاً ۱۰۰ وات"
+                  />
+                  <button type="button" className="icon-btn icon-btn--danger" onClick={() => removeSpecRow(index)} disabled={submitting} aria-label="حذف مشخصه">
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+              <button type="button" className="btn btn-ghost btn--sm" onClick={addSpecRow} disabled={submitting}>
+                <Plus size={14} /> افزودن مشخصه
+              </button>
+            </div>
           </Field>
 
           <Field label={"تصاویر محصول" + (form.images.length ? " (" + num(form.images.length) + ")" : "")}>
@@ -683,7 +951,80 @@ const removeVideo = () => setForm((f) => ({ ...f, video: null }));
             )}
           </Field>
 
-<div className="modal-actions">
+          {modal.mode === "edit" && (
+            <Field label={"تنوع‌های محصول (رنگ/مدل)" + (variants.length ? " (" + num(variants.length) + ")" : "")}>
+              <div className="stack" style={{ gap: 8 }}>
+                {variants.map((variant) => (
+                  <div key={variant.id} className="variant-row">
+                    <div className="variant-body">
+                      <p className="bold small">{variant.title}</p>
+                      <p className="mono muted small" dir="ltr">{variant.sku} · {toman(variant.price)} · موجودی {num(variant.stock)}</p>
+                    </div>
+                    <button
+                      type="button"
+                      className={cx("badge", variant.is_active ? "badge--success" : "badge--neutral")}
+                      onClick={() => toggleVariant(variant)}
+                      disabled={variantBusy}
+                      title="تغییر وضعیت"
+                    >
+                      {variant.is_active ? "فعال" : "غیرفعال"}
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn--danger"
+                      onClick={() => removeVariant(variant)}
+                      disabled={variantBusy}
+                      aria-label={"حذف تنوع " + variant.title}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                ))}
+                {variants.length === 0 && <p className="muted small">هنوز تنوعی ثبت نشده است.</p>}
+
+                {variantError && <p className="form-error" style={{ margin: 0 }}>{variantError}</p>}
+
+                <div className="variant-add">
+                  <input
+                    className="mono"
+                    value={variantForm.title}
+                    onChange={(e) => setVariantForm((f) => ({ ...f, title: e.target.value }))}
+                    placeholder="عنوان تنوع (مثلاً مشکی)"
+                    disabled={variantBusy}
+                  />
+                  <input
+                    className="mono"
+                    dir="ltr"
+                    value={variantForm.sku}
+                    onChange={(e) => setVariantForm((f) => ({ ...f, sku: e.target.value }))}
+                    placeholder="SKU (اختیاری)"
+                    disabled={variantBusy}
+                  />
+                  <input
+                    type="number"
+                    className="mono"
+                    value={variantForm.price_override}
+                    onChange={(e) => setVariantForm((f) => ({ ...f, price_override: e.target.value }))}
+                    placeholder="قیمت (اختیاری)"
+                    disabled={variantBusy}
+                  />
+                  <input
+                    type="number"
+                    className="mono"
+                    value={variantForm.stock}
+                    onChange={(e) => setVariantForm((f) => ({ ...f, stock: e.target.value }))}
+                    placeholder="موجودی"
+                    disabled={variantBusy}
+                  />
+                  <button type="button" className="btn btn-primary btn--sm" onClick={addVariant} disabled={variantBusy}>
+                    <Plus size={14} /> افزودن
+                  </button>
+                </div>
+              </div>
+            </Field>
+          )}
+
+          <div className="modal-actions">
             <button type="button" onClick={submit} disabled={submitting} className="btn btn-primary btn-block">
               {submitting ? "در حال ذخیره..." : modal.mode === "add" ? "افزودن محصول" : "ذخیره تغییرات"}
             </button>
@@ -710,7 +1051,7 @@ const removeVideo = () => setForm((f) => ({ ...f, video: null }));
 
 /* ============================== HOME SLIDERS ============================== */
 
-const EMPTY_SLIDER = { title: "", link: "", active: true, imageFile: null, imagePreview: null };
+const EMPTY_SLIDER = { title: "", link: "", order: 0, active: true, imageFile: null, imagePreview: null };
 
 function HomeSliders({ sliders, onCreate, onUpdate, onDelete }) {
   const [modal, setModal] = useState(null);
@@ -723,7 +1064,7 @@ function HomeSliders({ sliders, onCreate, onUpdate, onDelete }) {
 
   const openAdd = () => { setForm({ ...EMPTY_SLIDER }); setFormError(""); setModal({ mode: "add" }); };
   const openEdit = (s) => {
-    setForm({ title: s.title, link: s.link || "", active: s.active, imageFile: null, imagePreview: null });
+    setForm({ title: s.title, link: s.link || "", order: s.order ?? 0, active: s.active, imageFile: null, imagePreview: null });
     setFormError("");
     setModal({ mode: "edit", slider: s });
   };
@@ -739,7 +1080,13 @@ function HomeSliders({ sliders, onCreate, onUpdate, onDelete }) {
     if (modal.mode === "add" && !form.imageFile) { setFormError("انتخاب عکس اسلایدر الزامی است"); return; }
     setSubmitting(true);
     setFormError("");
-    const payload = { title: form.title, link: form.link, active: form.active, imageFile: form.imageFile };
+    const payload = {
+      title: form.title,
+      link: form.link,
+      order: Number(form.order) || 0,
+      active: form.active,
+      imageFile: form.imageFile,
+    };
     try {
       if (modal.mode === "add") await onCreate(payload);
       else await onUpdate(modal.slider.id, payload);
@@ -754,7 +1101,7 @@ function HomeSliders({ sliders, onCreate, onUpdate, onDelete }) {
   const toggleActive = async (s) => {
     setToggleId(s.id);
     try {
-      await onUpdate(s.id, { title: s.title, link: s.link || "", active: !s.active });
+      await onUpdate(s.id, { title: s.title, link: s.link || "", order: s.order ?? 0, active: !s.active });
     } catch (err) {
       setFormError(faError(err, "بروزرسانی اسلایدر با خطا مواجه شد"));
     } finally {
@@ -800,6 +1147,7 @@ function HomeSliders({ sliders, onCreate, onUpdate, onDelete }) {
               </div>
               <div className="slider-card-body">
                 <p className="bold small">{s.title || "بدون عنوان"}</p>
+                <p className="muted small">ترتیب: <span className="mono">{num(s.order ?? 0)}</span></p>
                 {s.link && <p className="muted small slider-card-link" title={s.link}>{s.link}</p>}
                 <div className="slider-card-actions">
                   <button type="button" onClick={() => toggleActive(s)} disabled={toggleId === s.id} className={cx("switch", s.active && "is-on")} aria-label={s.active ? "غیرفعال کردن اسلایدر" : "فعال کردن اسلایدر"} role="switch" aria-checked={s.active}>
@@ -826,6 +1174,9 @@ function HomeSliders({ sliders, onCreate, onUpdate, onDelete }) {
           </Field>
           <Field label="لینک (اختیاری)">
             <input disabled={submitting} dir="ltr" value={form.link} onChange={(e) => setForm({ ...form, link: e.target.value })} placeholder="/Catagoryes?category=اسپیکر" />
+          </Field>
+          <Field label="ترتیب نمایش (عدد کوچک‌تر، جلوتر)">
+            <input disabled={submitting} type="number" className="mono" value={form.order} onChange={(e) => setForm({ ...form, order: e.target.value })} />
           </Field>
           <Field label="عکس اسلایدر">
             {form.imagePreview ? (
@@ -1068,31 +1419,77 @@ function CategorySlides({ slides, onCreate, onUpdate, onDelete }) {
 
 /* ============================== ORDERS ============================== */
 
-function Orders({ orders, onUpdateStatus, initialStatusFilter }) {
+function Orders({ orders, onUpdateStatus, onUpdateOrder, initialStatusFilter, settings }) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState(initialStatusFilter || "همه");
+  const [paymentFilter, setPaymentFilter] = useState("همه");
   const [detail, setDetail] = useState(null);
+  const [edit, setEdit] = useState({ payment: "", tracking_code: "", shipping_method: "" });
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const [invoice, setInvoice] = useState(null);
 
-  const filtered = useMemo(() => orders.filter((o) => {
-    const matchSearch = o.id.toLowerCase().includes(search.toLowerCase()) || o.customer.includes(search);
+  const filtered = useMemo(() => (orders || []).filter((o) => {
+    const term = search.trim().toLowerCase();
+    const matchSearch =
+      !term ||
+      String(o.id || "").toLowerCase().includes(term) ||
+      String(o.customer || "").toLowerCase().includes(term) ||
+      String(o.phone || "").includes(term);
     const matchStatus = statusFilter === "همه" || o.status === statusFilter;
-    return matchSearch && matchStatus;
-  }), [orders, search, statusFilter]);
+    const matchPayment = paymentFilter === "همه" || o.payment === paymentFilter;
+    return matchSearch && matchStatus && matchPayment;
+  }), [orders, search, statusFilter, paymentFilter]);
+
+  const openDetail = (order) => {
+    setDetail(order);
+    setEdit({
+      payment: order.payment || "در انتظار",
+      tracking_code: order.tracking_code || "",
+      shipping_method: order.shipping_method || "",
+    });
+    setError("");
+    setFeedback("");
+  };
 
   const handleUpdateStatus = async (id, status) => {
     setUpdatingStatus(true);
     setError("");
+    setFeedback("");
     try {
-      await onUpdateStatus(id, status);
-      setDetail((d) => (d && d.id === id ? { ...d, status } : d));
+      const updated = await onUpdateStatus(id, status);
+      setDetail((prev) => (prev && prev.id === id ? { ...prev, ...(updated || {}), status } : prev));
+      setFeedback("وضعیت سفارش به‌روزرسانی شد ✓");
     } catch (err) {
-      setError(err.message || "بروزرسانی وضعیت با خطا مواجه شد");
+      setError(faError(err, "بروزرسانی وضعیت با خطا مواجه شد"));
     } finally {
       setUpdatingStatus(false);
     }
   };
+
+  const handleSaveInfo = async () => {
+    if (!detail) return;
+    setSaving(true);
+    setError("");
+    setFeedback("");
+    try {
+      const updated = await onUpdateOrder(detail.id, {
+        payment: edit.payment,
+        tracking_code: edit.tracking_code,
+        shipping_method: edit.shipping_method,
+      });
+      setDetail(updated);
+      setFeedback("اطلاعات سفارش ذخیره شد ✓");
+    } catch (err) {
+      setError(faError(err, "ذخیره اطلاعات سفارش ناموفق بود"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const items = detail?.order_items || [];
 
   return (
     <div className="stack">
@@ -1100,19 +1497,31 @@ function Orders({ orders, onUpdateStatus, initialStatusFilter }) {
         <div className="toolbar-filters">
           <div className="search-box">
             <Search size={16} />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جستجوی شماره سفارش یا مشتری..." />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جستجوی شماره سفارش، مشتری یا تلفن..." />
           </div>
           <div className="select-box">
             <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
               <option>همه</option>
-              {ORDER_STATUSES.map((s) => <option key={s}>{s}</option>)}
+              {ORDER_STATUSES.map((status) => <option key={status}>{status}</option>)}
+            </select>
+            <ChevronDown size={15} />
+          </div>
+          <div className="select-box">
+            <select value={paymentFilter} onChange={(e) => setPaymentFilter(e.target.value)}>
+              <option>همه</option>
+              {PAYMENT_STATUSES.map((status) => <option key={status}>{status}</option>)}
             </select>
             <ChevronDown size={15} />
           </div>
         </div>
       </div>
 
+      {error && !detail && <p className="form-error">{error}</p>}
+
       <div className="card table-card">
+        <div className="table-card-header">
+          <h2>سفارش‌ها ({num(filtered.length)})</h2>
+        </div>
         <div className="table-scroll">
           <table className="data-table">
             <thead>
@@ -1124,16 +1533,17 @@ function Orders({ orders, onUpdateStatus, initialStatusFilter }) {
               {filtered.map((o) => (
                 <tr key={o.id}>
                   <td className="mono bold">{o.id}</td>
-                  <td>{o.customer}</td>
+                  <td>
+                    <p>{o.customer}</p>
+                    {o.phone && <p className="mono muted small" dir="ltr">{o.phone}</p>}
+                  </td>
                   <td className="mono muted">{o.date}</td>
                   <td className="mono muted">{num(o.items)}</td>
                   <td className="mono bold">{toman(o.total)}</td>
                   <td><Badge status={o.payment} /></td>
                   <td><Badge status={o.status} /></td>
-
-
-<td>
-                    <button type="button" onClick={() => setDetail(o)} className="link-btn" aria-label={"مشاهده جزئیات سفارش " + o.id}>
+                  <td>
+                    <button type="button" onClick={() => openDetail(o)} className="link-btn" aria-label={"مشاهده جزئیات سفارش " + o.id}>
                       مشاهده
                     </button>
                   </td>
@@ -1146,32 +1556,124 @@ function Orders({ orders, onUpdateStatus, initialStatusFilter }) {
       </div>
 
       {detail && (
-        <Modal title={"جزئیات سفارش " + detail.id} onClose={() => setDetail(null)}>
+        <Modal title={"جزئیات سفارش " + detail.id} onClose={() => !saving && setDetail(null)}>
           {error && <div className="inline-error"><span>{error}</span></div>}
-          <div className="detail-list">
-            <div className="detail-row"><span className="muted">مشتری</span><span className="bold">{detail.customer}</span></div>
-            <div className="detail-row"><span className="muted">تاریخ ثبت</span><span className="mono">{detail.date}</span></div>
-            <div className="detail-row"><span className="muted">تعداد اقلام</span><span className="mono">{num(detail.items)}</span></div>
-            <div className="detail-row"><span className="muted">مبلغ کل</span><span className="mono bold">{toman(detail.total)}</span></div>
-            <div className="detail-row"><span className="muted">وضعیت پرداخت</span><Badge status={detail.payment} /></div>
+          {feedback && <p className="form-success">{feedback}</p>}
+
+          <div className="order-detail-grid">
+            <div className="detail-list">
+              <div className="detail-row"><span className="muted">مشتری</span><span className="bold">{detail.customer}</span></div>
+              <div className="detail-row"><span className="muted">تلفن</span><span className="mono" dir="ltr">{detail.phone || "—"}</span></div>
+              <div className="detail-row"><span className="muted">ایمیل</span><span className="mono small" dir="ltr">{detail.email || "—"}</span></div>
+              <div className="detail-row"><span className="muted">تاریخ ثبت</span><span className="mono">{detail.date}</span></div>
+              <div className="detail-row"><span className="muted">تعداد اقلام</span><span className="mono">{num(detail.items)}</span></div>
+              <div className="detail-row"><span className="muted">وضعیت پرداخت</span><Badge status={detail.payment} /></div>
+            </div>
+            <div className="detail-list">
+              <div className="detail-row"><span className="muted">آدرس</span><span className="small">{detail.address || "—"}</span></div>
+              <div className="detail-row"><span className="muted">یادداشت مشتری</span><span className="small">{detail.customer_notes || "—"}</span></div>
+              <div className="detail-row"><span className="muted">کد کوپن</span><span className="mono small">{detail.coupon_code || "—"}</span></div>
+              <div className="detail-row"><span className="muted">تخفیف</span><span className="mono">{toman(detail.discount_amount || 0)}</span></div>
+            </div>
           </div>
+
+          <h3 className="section-title">اقلام سفارش</h3>
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr><th>#</th><th>کالا</th><th>قیمت واحد</th><th>تعداد</th><th>جمع</th></tr>
+              </thead>
+              <tbody>
+                {items.map((item, index) => (
+                  <tr key={item.id || index}>
+                    <td className="mono">{num(index + 1)}</td>
+                    <td>
+                      {item.product_name}
+                      {item.variant_title ? <span className="muted small"> ({item.variant_title})</span> : null}
+                    </td>
+                    <td className="mono">{toman(item.price)}</td>
+                    <td className="mono">{num(item.quantity)}</td>
+                    <td className="mono bold">{toman(item.subtotal)}</td>
+                  </tr>
+                ))}
+                {items.length === 0 && <tr><td colSpan={5} className="empty-row">قلمی ثبت نشده است</td></tr>}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="detail-list order-totals">
+            <div className="detail-row"><span className="muted">جمع کالاها</span><span className="mono">{toman(detail.raw_total || 0)}</span></div>
+            <div className="detail-row"><span className="muted">هزینه ارسال</span><span className="mono">{toman(detail.shipping_cost || 0)}</span></div>
+            {detail.discount_amount > 0 && (
+              <div className="detail-row"><span className="muted">تخفیف</span><span className="mono">- {toman(detail.discount_amount)}</span></div>
+            )}
+            <div className="detail-row"><span className="bold">مبلغ کل</span><span className="mono bold">{toman(detail.total || 0)}</span></div>
+          </div>
+
+          <h3 className="section-title">اطلاعات ارسال و پرداخت</h3>
+          <div className="field-grid">
+            <Field label="وضعیت پرداخت">
+              <select value={edit.payment} onChange={(e) => setEdit((prev) => ({ ...prev, payment: e.target.value }))} disabled={saving}>
+                {PAYMENT_STATUSES.map((status) => <option key={status}>{status}</option>)}
+              </select>
+            </Field>
+            <Field label="روش ارسال">
+              <input value={edit.shipping_method} onChange={(e) => setEdit((prev) => ({ ...prev, shipping_method: e.target.value }))} disabled={saving} placeholder="پست پیشتاز" />
+            </Field>
+          </div>
+          <Field label="کد رهگیری مرسوله">
+            <input className="mono" dir="ltr" value={edit.tracking_code} onChange={(e) => setEdit((prev) => ({ ...prev, tracking_code: e.target.value }))} disabled={saving} placeholder="کد رهگیری پستی" />
+          </Field>
+
           <Field label="بروزرسانی وضعیت سفارش">
             <div className="status-grid">
-              {ORDER_STATUSES.map((s) => (
+              {ORDER_STATUSES.map((status) => (
                 <button
-                  key={s}
+                  key={status}
                   type="button"
                   disabled={updatingStatus}
-                  onClick={() => handleUpdateStatus(detail.id, s)}
-                  className={cx("status-btn", detail.status === s && "is-active")}
-                  aria-pressed={detail.status === s}
+                  onClick={() => handleUpdateStatus(detail.id, status)}
+                  className={cx("status-btn", detail.status === status && "is-active")}
+                  aria-pressed={detail.status === status}
                 >
-                  {s}
+                  {status}
                 </button>
               ))}
             </div>
           </Field>
+
+          {(detail.status_history || []).length > 0 && (
+            <>
+              <h3 className="section-title">تاریخچه وضعیت</h3>
+              <ul className="history-list">
+                {(detail.status_history || []).map((row) => (
+                  <li key={row.id}>
+                    <span className="bold small">{row.to_status}</span>
+                    {row.comment && <span className="muted small"> — {row.comment}</span>}
+                    <span className="mono muted small"> {faDate(row.created_at)}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+
+          <div className="modal-actions">
+            <button type="button" className="btn btn-primary" onClick={handleSaveInfo} disabled={saving}>
+              {saving ? <RefreshCw size={15} className="spin" /> : <Check size={15} />}
+              {saving ? "در حال ذخیره..." : "ذخیره اطلاعات"}
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => setInvoice(detail)}>
+              <FileText size={15} /> مشاهده / چاپ فاکتور
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setDetail(null)} disabled={saving}>
+              بستن
+            </button>
+          </div>
         </Modal>
+      )}
+
+      {invoice && (
+        <InvoiceModal order={invoice} settings={settings} onClose={() => setInvoice(null)} />
       )}
     </div>
   );
@@ -1187,6 +1689,8 @@ function Customers({ customers, onBlockToggle, onDelete }) {
   const [busyId, setBusyId] = useState(null);
   const [removeTarget, setRemoveTarget] = useState(null);
   const [error, setError] = useState("");
+  const [profile, setProfile] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(false);
 
   const filtered = useMemo(() => {
     const q = search.trim();
@@ -1195,6 +1699,19 @@ function Customers({ customers, onBlockToggle, onDelete }) {
       (c) => (c.name || "").includes(q) || (c.phone || "").includes(q),
     );
   }, [customers, search]);
+
+  const openProfile = async (customer) => {
+    setDetail(customer);
+    setProfile(null);
+    setProfileLoading(true);
+    try {
+      setProfile(await fetchCustomerDetail(customer.id));
+    } catch (err) {
+      setError(faError(err, "دریافت جزئیات مشتری ناموفق بود"));
+    } finally {
+      setProfileLoading(false);
+    }
+  };
 
   const act = async (id, fn) => {
     setBusyId(id);
@@ -1237,14 +1754,14 @@ function Customers({ customers, onBlockToggle, onDelete }) {
             <div key={c.id} className={cx("card", "customer-card", c.is_blocked && "is-blocked")}>
               <button
                 type="button"
-                onClick={() => setDetail(c)}
+                onClick={() => openProfile(c)}
                 className="customer-card-main"
-                aria-label={"مشاهده پروفایل " + c.name}
+                aria-label={"مشاهده پروفایل " + (c.name || c.phone)}
               >
                 <div className="customer-card-top">
-                  <div className="customer-avatar">{c.name.slice(0, 1)}</div>
+                  <div className="customer-avatar">{(c.name || c.phone || "ک").slice(0, 1)}</div>
                   <div className="customer-info">
-                    <p className="bold">{c.name}</p>
+                    <p className="bold">{c.name || "کاربر بدون نام"}</p>
                     <p className="mono muted small">{c.phone}</p>
                   </div>
                 </div>
@@ -1289,7 +1806,7 @@ function Customers({ customers, onBlockToggle, onDelete }) {
         <Modal title="حذف مشتری" onClose={() => setRemoveTarget(null)}>
           <div className="stack">
             <p className="small">
-              حساب <strong>{removeTarget.name}</strong> با شماره{" "}
+              حساب <strong>{removeTarget.name || "بدون نام"}</strong> با شماره{" "}
               <span className="mono">{removeTarget.phone}</span> برای همیشه حذف می‌شود و امکان ورود او
               (دریافت کد تأیید) بسته می‌ماند.
             </p>
@@ -1311,9 +1828,9 @@ function Customers({ customers, onBlockToggle, onDelete }) {
       {detail && (
         <Modal title="پروفایل مشتری" onClose={() => setDetail(null)}>
           <div className="customer-profile-head">
-            <div className="customer-avatar customer-avatar--lg">{detail.name.slice(0, 1)}</div>
+            <div className="customer-avatar customer-avatar--lg">{(detail.name || detail.phone || "ک").slice(0, 1)}</div>
             <div>
-              <p className="bold">{detail.name}</p>
+              <p className="bold">{detail.name || "کاربر بدون نام"}</p>
               <p className="mono muted small">مشتری از {detail.joined}</p>
             </div>
           </div>
@@ -1329,6 +1846,45 @@ function Customers({ customers, onBlockToggle, onDelete }) {
               </span>
             </div>
           </div>
+          {profileLoading && <p className="muted small"><RefreshCw size={13} className="spin" /> در حال دریافت سوابق...</p>}
+
+          {profile && (
+            <>
+              <h3 className="section-title">آدرس‌های ثبت‌شده</h3>
+              <div className="stack" style={{ gap: 8 }}>
+                {(profile.addresses || []).map((address) => (
+                  <div key={address.id} className="variant-row">
+                    <div className="variant-body">
+                      <p className="bold small">{address.title}{address.is_default ? " (پیش‌فرض)" : ""}</p>
+                      <p className="muted small">{address.province} {address.city} — {address.address}</p>
+                    </div>
+                  </div>
+                ))}
+                {(profile.addresses || []).length === 0 && <p className="muted small">آدرسی ثبت نشده است.</p>}
+              </div>
+
+              <h3 className="section-title">آخرین سفارش‌ها</h3>
+              <div className="table-scroll">
+                <table className="data-table">
+                  <thead><tr><th>شماره</th><th>تاریخ</th><th>مبلغ</th><th>وضعیت</th></tr></thead>
+                  <tbody>
+                    {(profile.orders || []).slice(0, 5).map((order) => (
+                      <tr key={order.id}>
+                        <td className="mono bold small">{order.id}</td>
+                        <td className="mono muted small">{order.date}</td>
+                        <td className="mono small">{toman(order.total)}</td>
+                        <td><Badge status={order.status} /></td>
+                      </tr>
+                    ))}
+                    {(profile.orders || []).length === 0 && (
+                      <tr><td colSpan={4} className="empty-row">سفارشی ثبت نشده است</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
           <div className="modal-actions">
             <button
               type="button"
@@ -1497,7 +2053,7 @@ function PopularSearches({ items, onCreate, onUpdate, onDelete }) {
                   <tr key={item.id} className={cx(item.active && "is-active")}>
                     <td className="mono">{num(item.order)}</td>
                     <td>{item.term}</td>
-                    <td className="mono muted">{num(item.count)}</td>
+                    <td className="mono muted">{num(item.search_count)}</td>
                     <td>
                       <span className={item.active ? "badge badge--success" : "badge badge--neutral"}>
                         {item.active ? "فعال" : "غیرفعال"}
@@ -1531,7 +2087,7 @@ function PopularSearches({ items, onCreate, onUpdate, onDelete }) {
 /* مدیریت کامل مقالات (و ویدیوهای داخل هر مقاله) که در بخش مقالات    */
 /* کامپوننت Home سایت نمایش داده می‌شن.                               */
 
-const ARTICLE_STATUSES = ["منتشر شده", "پیش‌نویس"];
+
 const EMPTY_ARTICLE_FORM = { title: "", excerpt: "", content: "", category: "", author: "", publishedAt: "", status: "پیش‌نویس", coverImage: null, videos: [] };
 
 function Articles({ articles, onCreate, onUpdate, onDelete }) {
@@ -1791,11 +2347,6 @@ keepCoverImageUrl: form.coverImage && !form.coverImage.file ? form.coverImage.ur
 
 /* ====================== SECTION SLIDERS (عضویت محصول در ریل بخش‌ها) ====================== */
 
-const SLIDER_TABS = [
-  { key: "amazing", label: "شگفت‌انگیزها", hint: "محصولاتی که در ریل «پیشنهاد شگفت‌انگیز» صفحه اصلی دیده می‌شوند." },
-  { key: "popular", label: "محبوب‌ها", hint: "محصولاتی که در ریل «محبوب‌ترین‌ها» صفحه اصلی دیده می‌شوند." },
-];
-
 function SectionSliders({ sliders, products, onAdd, onUpdate, onDelete }) {
   const [activeKey, setActiveKey] = useState(SLIDER_TABS[0].key);
   const [search, setSearch] = useState("");
@@ -1965,80 +2516,51 @@ function SectionSliders({ sliders, products, onAdd, onUpdate, onDelete }) {
 
 /* ============================== REPORTS ============================== */
 
-function Reports({ products, orders }) {
-  const MONTH_NAMES = ["فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"];
+function Reports({ metrics, products, orders }) {
+  const summary = metrics?.summary || {};
+  const salesByMonth = (metrics?.sales_by_month || []).map((row) => ({
+    month: row.month,
+    sales: Math.round((row.sales || 0) / 1000000),
+  }));
+  const topProducts = metrics?.top_selling_products || [];
+  const categoryShare = metrics?.category_share || [];
 
-  const salesByMonth = useMemo(() => {
-    const buckets = new Map();
-    (orders || []).forEach((o) => {
-      const parts = String(o.date || "").split("/");
-      const monthIndex = parts.length === 3 ? Number(parts[1]) - 1 : -1;
-      if (monthIndex < 0 || monthIndex > 11) return;
-      const key = parts[0] + "/" + parts[1];
-      buckets.set(key, (buckets.get(key) || 0) + (o.total || 0));
-    });
-    return Array.from(buckets.entries())
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([key, total]) => ({
-        month: (MONTH_NAMES[Number(key.split("/")[1]) - 1] || key) + " " + key.split("/")[0],
-        sales: Math.round(total / 1000000),
-      }));
-  }, [orders]);
+  const totalSales = summary.total_revenue ?? (orders || []).reduce((sum, o) => sum + (o.total || 0), 0);
+  const totalOrders = summary.total_orders ?? (orders || []).length;
+  const averageOrder = totalOrders ? Math.round(totalSales / totalOrders) : 0;
+  const bestMonth = salesByMonth.reduce(
+    (best, row) => (row.sales > best.sales ? row : best),
+    { month: "—", sales: 0 },
+  );
 
-  const totalSales = (orders || []).reduce((s, o) => s + (o.total || 0), 0);
-  const totalYear = Math.round(totalSales / 1000000);
-  const bestMonth = salesByMonth.reduce((a, b) => (b.sales > a.sales ? b : a), { month: "—", sales: 0 });
-  const averageOrder = orders && orders.length ? Math.round(totalSales / orders.length) : 0;
-
-  const soldCount = useMemo(() => {
-    const counts = new Map();
-    (orders || []).forEach((o) => {
-      (o.line_items || []).forEach((li) => {
-        counts.set(li.product_id, (counts.get(li.product_id) || 0) + (li.quantity || 0));
-      });
-    });
-    return counts;
-  }, [orders]);
-
-  const topProducts = useMemo(() => {
-    const ranked = [...(products || [])].sort((a, b) => (soldCount.get(b.id) || 0) - (soldCount.get(a.id) || 0));
-    return ranked.slice(0, 5);
-  }, [products, soldCount]);
-
-  const categoryShare = useMemo(() => {
-    const counts = new Map();
-    (products || []).forEach((p) => {
-      const name = p.category || "بدون دسته‌بندی";
-      counts.set(name, (counts.get(name) || 0) + 1);
-    });
-    return Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .map(([name, value]) => ({ name, value }));
-  }, [products]);
+  const productName = (id) => {
+    const found = (products || []).find((p) => p.id === id);
+    return found ? found.name : "محصول #" + id;
+  };
 
   return (
     <div className="stack">
       <div className="stats-grid stats-grid--3">
-        <StatCard icon={TrendingUp} label="فروش کل (میلیون تومان)" value={num(totalYear)} delta={num(orders ? orders.length : 0) + " سفارش"} positive level={80} />
-        <StatCard icon={Calendar} label="پرفروش‌ترین ماه" value={bestMonth.month} delta={num(bestMonth.sales) + " میلیون"} positive level={95} />
-        <StatCard icon={ShoppingBag} label="میانگین سفارش" value={toman(averageOrder)} delta={num(products ? products.length : 0) + " محصول"} positive level={64} />
+        <StatCard icon={TrendingUp} label="فروش کل" value={toman(totalSales)} delta={`${num(totalOrders)} سفارش`} positive level={82} />
+        <StatCard icon={Calendar} label="پرفروش‌ترین ماه" value={bestMonth.month} delta={`${num(bestMonth.sales)} میلیون`} positive level={95} />
+        <StatCard icon={ShoppingBag} label="میانگین سفارش" value={toman(averageOrder)} delta={`${num(products ? products.length : 0)} محصول`} positive level={64} />
       </div>
 
       <div className="card chart-card">
         <h2>فروش ماهانه</h2>
-        <p className="muted">بر حسب میلیون تومان — محاسبه‌شده از سفارش‌های واقعی</p>
-        {salesByMonth.length ? (
+        <p className="muted">بر حسب میلیون تومان — محاسبه‌شده از سفارش‌های پرداخت‌شده</p>
+        {salesByMonth.some((row) => row.sales > 0) ? (
           <ResponsiveContainer width="100%" height={280}>
             <BarChart data={salesByMonth}>
               <CartesianGrid strokeDasharray="3 3" stroke="#F1F2F4" vertical={false} />
               <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#9CA3AF" }} axisLine={false} tickLine={false} />
               <YAxis tick={{ fontSize: 11, fill: "#9CA3AF" }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #E5E7EB", fontSize: 12, fontFamily: "Vazirmatn" }} />
+              <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #E5E7EB", fontSize: 12 }} />
               <Bar dataKey="sales" fill={CHART_INK} radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         ) : (
-          <p className="empty-row">هنوز سفارشی برای نمایش نمودار وجود ندارد</p>
+          <p className="empty-row">هنوز سفارش پرداخت‌شده‌ای برای نمایش نمودار وجود ندارد</p>
         )}
       </div>
 
@@ -2046,33 +2568,33 @@ function Reports({ products, orders }) {
         <div className="table-card-header"><h2>پرفروش‌ترین محصولات</h2></div>
         <div className="table-scroll">
           <table className="data-table">
-            <thead><tr><th>رتبه</th><th>محصول</th><th>دسته‌بندی</th><th>فروش (عدد)</th><th>قیمت واحد</th></tr></thead>
+            <thead><tr><th>رتبه</th><th>محصول</th><th>فروش (عدد)</th></tr></thead>
             <tbody>
-              {topProducts.map((p, i) => (
-                <tr key={p.id}>
-                  <td><span className="rank-badge mono">{i + 1}</span></td>
-                  <td className="bold">{p.name}</td>
-                  <td className="muted">{p.category}</td>
-                  <td className="mono">{num(soldCount.get(p.id) || 0)}</td>
-                  <td className="mono bold">{toman(p.price)}</td>
+              {topProducts.map((row, index) => (
+                <tr key={row.product_id || index}>
+                  <td><span className="rank-badge mono">{num(index + 1)}</span></td>
+                  <td className="bold">{row.product_name || productName(row.product_id)}</td>
+                  <td className="mono">{num(row.total_sold)}</td>
                 </tr>
               ))}
-              {topProducts.length === 0 && <tr><td colSpan={5} className="empty-row">محصولی برای نمایش نیست</td></tr>}
+              {topProducts.length === 0 && <tr><td colSpan={3} className="empty-row">محصولی برای نمایش نیست</td></tr>}
             </tbody>
           </table>
         </div>
       </div>
 
       <div className="card chart-card">
-        <h2>سهم دسته‌بندی‌ها از تعداد محصولات</h2>
-        <p className="muted">محاسبه‌شده از محصولات ثبت‌شده</p>
-        {products && products.length ? (
+        <h2>سهم دسته‌بندی‌ها</h2>
+        <p className="muted">بر اساس تعداد محصولات ثبت‌شده</p>
+        {categoryShare.length > 0 ? (
           <ResponsiveContainer width="100%" height={280}>
             <PieChart>
               <Pie data={categoryShare} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} paddingAngle={2}>
-                {categoryShare.map((entry, i) => <Cell key={entry.name} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
+                {categoryShare.map((entry, index) => (
+                  <Cell key={entry.name} fill={PIE_COLORS[index % PIE_COLORS.length]} />
+                ))}
               </Pie>
-              <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #E5E7EB", fontSize: 12, fontFamily: "Vazirmatn" }} />
+              <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #E5E7EB", fontSize: 12 }} />
             </PieChart>
           </ResponsiveContainer>
         ) : (
@@ -2083,43 +2605,7 @@ function Reports({ products, orders }) {
   );
 }
 
-/* ============================== SETTINGS ============================== */
-
-function SettingsView() {
-  const [storeName, setStoreName] = useState("آوای انعکاس");
-  const [saved, setSaved] = useState(false);
-
-  return (
-    <div className="card settings-card">
-      <h2>اطلاعات فروشگاه</h2>
-      <p className="muted" style={{ marginBottom: 24 }}>این اطلاعات در فاکتورها و ایمیل‌های سفارش نمایش داده می‌شود</p>
-
-<Field label="نام فروشگاه"><input value={storeName} onChange={(e) => setStoreName(e.target.value)} /></Field>
-      <Field label="شماره تماس پشتیبانی"><input className="mono" placeholder="021XXXXXXX" /></Field>
-      <Field label="ایمیل فروشگاه"><input placeholder="info@sonicstudio.ir" /></Field>
-      <Field label="آدرس"><textarea rows={3} placeholder="تهران، خیابان ..." /></Field>
-
-      <button
-        type="button"
-        onClick={() => { setSaved(true); setTimeout(() => setSaved(false), 2000); }}
-        className="btn btn-primary"
-      >
-        {saved ? <CheckCircle2 size={16} aria-hidden="true" /> : null}
-        {saved ? "ذخیره شد" : "ذخیره تغییرات"}
-      </button>
-    </div>
-  );
-}
-
 /* ============================== SPECIAL SECTIONS ============================== */
-
-/** چهار بخش ویژه سایت؛ هر کدام پرچم مستقل خود را روی محصول دارد. */
-const SPECIAL_SECTIONS = [
-  { key: "is_featured", sliderSection: "amazing", label: "شگفت‌انگیزها", hint: "نمایش در صفحهٔ اختصاصی شگفت‌انگیزها (جدا از اسلایدر صفحهٔ اصلی)" },
-  { key: "is_popular", sliderSection: "popular", label: "محبوب‌ترین‌ها", hint: "نمایش در صفحهٔ اختصاصی محبوب‌ترین‌ها (جدا از اسلایدر صفحهٔ اصلی)" },
-  { key: "is_trending", sliderSection: null, label: "ترندترین‌ها", hint: "نمایش در صفحهٔ اختصاصی ترندترین‌ها" },
-  { key: "is_best_seller", sliderSection: null, label: "پرفروش‌ترین‌ها", hint: "نمایش در صفحهٔ اختصاصی پرفروش‌ترین‌ها" },
-];
 
 const matchesProduct = (p, term) => {
   if (!term) return true;
@@ -2132,7 +2618,7 @@ const matchesProduct = (p, term) => {
   );
 };
 
-function SpecialProducts({ products, onToggleFlag, sliders }) {
+function SpecialProducts({ products, onToggleFlag }) {
   const [activeKey, setActiveKey] = useState(SPECIAL_SECTIONS[0].key);
   const [search, setSearch] = useState("");
   const [pending, setPending] = useState(null);
@@ -2338,7 +2824,7 @@ function MessagesSection({ messages, customers, onSend, onDelete }) {
       setFeedbackErr("متن پیام را وارد کنید");
       return;
     }
-    let phones = [];
+    let phones;
     if (targetMode === "all") phones = [];
     else if (selectedPhones.size === 0) {
       setFeedbackErr("حداقل یک مشتری (گیرنده) را انتخاب کنید");
@@ -2520,23 +3006,25 @@ function MessagesSection({ messages, customers, onSend, onDelete }) {
 function CategoriesManager({ categories, onCreate, onUpdate, onDelete }) {
   const [newName, setNewName] = useState("");
   const [newSubs, setNewSubs] = useState("");
+  const [newOrder, setNewOrder] = useState("0");
   const [editingId, setEditingId] = useState(null);
   const [editName, setEditName] = useState("");
   const [editSubs, setEditSubs] = useState("");
+  const [editOrder, setEditOrder] = useState("0");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
 
   const parseSubs = (raw) => raw.split(/[,،\n]/).map((s) => s.trim()).filter(Boolean);
 
-  const resetForm = () => { setNewName(""); setNewSubs(""); setError(""); setFeedback(""); };
+  const resetForm = () => { setNewName(""); setNewSubs(""); setNewOrder("0"); setError(""); setFeedback(""); };
 
   const handleCreate = async () => {
     if (!newName.trim()) { setError("نام دسته را وارد کنید"); return; }
     setBusy(true); setError(""); setFeedback("");
     try {
       const subs = parseSubs(newSubs);
-      await onCreate({ name: newName.trim(), subgroups: subs });
+      await onCreate({ name: newName.trim(), subgroups: subs, order: Number(newOrder) || 0 });
       resetForm();
       setFeedback("دسته جدید اضافه شد ✓");
     } catch (err) {
@@ -2549,7 +3037,7 @@ function CategoriesManager({ categories, onCreate, onUpdate, onDelete }) {
     setBusy(true); setError(""); setFeedback("");
     try {
       const subs = parseSubs(editSubs);
-      await onUpdate(editingId, { name: editName.trim(), subgroups: subs });
+      await onUpdate(editingId, { name: editName.trim(), subgroups: subs, order: Number(editOrder) || 0 });
       setEditingId(null);
       setFeedback("دسته به‌روزرسانی شد ✓");
     } catch (err) {
@@ -2584,6 +3072,9 @@ function CategoriesManager({ categories, onCreate, onUpdate, onDelete }) {
           <Field label="زیردسته‌ها (اختیاری)">
             <input disabled={busy} value={newSubs} onChange={(e) => setNewSubs(e.target.value)} placeholder="مثلاً USB، حرفه‌ای، اقتصادی" />
           </Field>
+          <Field label="ترتیب نمایش">
+            <input disabled={busy} type="number" className="mono" value={newOrder} onChange={(e) => setNewOrder(e.target.value)} />
+          </Field>
         </div>
         {error && <p className="form-error">{error}</p>}
         {feedback && <p className="form-success">{feedback}</p>}
@@ -2608,7 +3099,19 @@ function CategoriesManager({ categories, onCreate, onUpdate, onDelete }) {
               ) : (
                 categories.map((c) => (
                   <tr key={c.id}>
-                    <td className="mono muted">{num((c.order ?? 0) + 1)}</td>
+                    <td className="mono muted">
+                      {editingId === c.id ? (
+                        <input
+                          type="number"
+                          className="mono"
+                          value={editOrder}
+                          onChange={(e) => setEditOrder(e.target.value)}
+                          style={{ width: 80 }}
+                        />
+                      ) : (
+                        num(c.order ?? c.display_order ?? 0)
+                      )}
+                    </td>
                     <td className="bold">
                       {editingId === c.id ? (
                         <input className="mono" value={editName} onChange={(e) => setEditName(e.target.value)} style={{ width: '100%' }} />
@@ -2639,7 +3142,7 @@ function CategoriesManager({ categories, onCreate, onUpdate, onDelete }) {
                             <button
                               type="button"
                               className="icon-btn"
-                              onClick={() => { setEditingId(c.id); setEditName(c.name); setEditSubs((c.subgroups || []).join("، ")); setError(""); setFeedback(""); }}
+                              onClick={() => { setEditingId(c.id); setEditName(c.name); setEditSubs((c.subgroups || []).join("، ")); setEditOrder(String(c.order ?? c.display_order ?? 0)); setError(""); setFeedback(""); }}
                               aria-label={"ویرایش " + c.name}
                               title="ویرایش"
                             >
@@ -2665,65 +3168,127 @@ function CategoriesManager({ categories, onCreate, onUpdate, onDelete }) {
 
 /* ============================== REVIEWS (دیدگاه‌ها) ============================== */
 
-function ReviewsManager({ reviews, onDelete }) {
+function ReviewsManager({ reviews, onDelete, onUpdate }) {
   const [deletingId, setDeletingId] = useState(null);
+  const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
+  const [filter, setFilter] = useState("all");
 
-  const fmtDate = (iso) => {
-    if (!iso) return "—";
-    try { return new Date(iso).toLocaleDateString("fa-IR"); } catch { return "—"; }
-  };
+  const filtered = useMemo(() => {
+    if (filter === "pending") return reviews.filter((review) => !review.is_approved);
+    if (filter === "approved") return reviews.filter((review) => review.is_approved);
+    return reviews;
+  }, [reviews, filter]);
+
+  const pendingCount = reviews.filter((review) => !review.is_approved).length;
 
   const handleDelete = async (id) => {
-    setDeletingId(id); setError(""); setFeedback("");
+    setDeletingId(id);
+    setError("");
+    setFeedback("");
     try {
       await onDelete(id);
       setFeedback("دیدگاه حذف شد ✓");
     } catch (err) {
       setError(faError(err, "حذف دیدگاه ناموفق بود"));
-    } finally { setDeletingId(null); }
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const toggleApproved = async (review) => {
+    setBusyId(review.id);
+    setError("");
+    setFeedback("");
+    try {
+      await onUpdate(review.id, { is_approved: !review.is_approved });
+      setFeedback(review.is_approved ? "دیدگاه از نمایش عمومی خارج شد" : "دیدگاه تأیید و منتشر شد ✓");
+    } catch (err) {
+      setError(faError(err, "تغییر وضعیت دیدگاه ناموفق بود"));
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (
     <div className="stack">
+      <div className="toolbar">
+        <div className="special-tabs" style={{ margin: 0 }}>
+          {[
+            { key: "all", label: "همه", count: reviews.length },
+            { key: "pending", label: "در انتظار تأیید", count: pendingCount },
+            { key: "approved", label: "تأیید شده", count: reviews.length - pendingCount },
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              className={cx("special-tab", filter === tab.key && "is-active")}
+              onClick={() => setFilter(tab.key)}
+            >
+              <span className="special-tab-label">{tab.label}</span>
+              <span className="special-tab-count">{num(tab.count)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
       {error && <p className="form-error">{error}</p>}
       {feedback && <p className="form-success">{feedback}</p>}
+
       <div className="card">
         <div className="section-head">
           <MessagesSquare size={18} />
-          <h2>دیدگاه‌های ثبت‌شده ({num(reviews.length)})</h2>
+          <h2>دیدگاه‌های ثبت‌شده ({num(filtered.length)})</h2>
         </div>
         <div className="table-scroll">
           <table className="data-table">
             <thead>
-              <tr><th>محصول</th><th>کاربر</th><th>امتیاز</th><th>دیدگاه</th><th>تاریخ</th><th></th></tr>
+              <tr><th>محصول</th><th>کاربر</th><th>امتیاز</th><th>دیدگاه</th><th>وضعیت</th><th>تاریخ</th><th></th></tr>
             </thead>
             <tbody>
-              {reviews.length === 0 ? (
-                <tr><td colSpan={6} className="empty-row">دیدگاهی ثبت نشده است</td></tr>
+              {filtered.length === 0 ? (
+                <tr><td colSpan={7} className="empty-row">دیدگاهی در این بخش وجود ندارد</td></tr>
               ) : (
-                reviews.map((r) => (
-                  <tr key={r.id}>
-                    <td className="bold cell-wide">{r.product_name || ("#" + r.product_id)}</td>
-                    <td className="small">{r.author || "—"}</td>
+                filtered.map((review) => (
+                  <tr key={review.id}>
+                    <td className="bold cell-wide">{review.product_name || ("#" + review.product_id)}</td>
+                    <td className="small">{review.author || review.user_name || "—"}</td>
                     <td>
-                      <span className="mono bold" style={{ color: "#c28b00" }}>{r.rating != null ? r.rating : "—"}</span>
+                      <span className="mono bold" style={{ color: "#c28b00" }}>{review.rating != null ? review.rating : "—"}</span>
                       <span className="muted"> / ۵</span>
                     </td>
-                    <td className="small">{r.comment || "—"}</td>
-                    <td className="mono muted small">{fmtDate(r.created_at)}</td>
+                    <td className="small">{review.comment || "—"}</td>
                     <td>
-                      <button
-                        type="button"
-                        className="icon-btn icon-btn--danger"
-                        onClick={() => handleDelete(r.id)}
-                        disabled={deletingId === r.id}
-                        aria-label="حذف دیدگاه"
-                        title="حذف دیدگاه"
-                      >
-                        {deletingId === r.id ? <RefreshCw size={14} className="spin" /> : <Trash2 size={14} />}
-                      </button>
+                      <span className={cx("badge", review.is_approved ? "badge--success" : "badge--neutral")}>
+                        {review.is_approved ? "منتشر شده" : "در انتظار"}
+                      </span>
+                    </td>
+                    <td className="mono muted small">{faDate(review.created_at)}</td>
+                    <td>
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--sm"
+                          onClick={() => toggleApproved(review)}
+                          disabled={busyId === review.id}
+                        >
+                          {busyId === review.id
+                            ? <RefreshCw size={13} className="spin" />
+                            : review.is_approved ? <EyeOff size={13} /> : <Eye size={13} />}
+                          {review.is_approved ? "لغو انتشار" : "تأیید"}
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn icon-btn--danger"
+                          onClick={() => handleDelete(review.id)}
+                          disabled={deletingId === review.id}
+                          aria-label="حذف دیدگاه"
+                          title="حذف دیدگاه"
+                        >
+                          {deletingId === review.id ? <RefreshCw size={14} className="spin" /> : <Trash2 size={14} />}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -2743,6 +3308,10 @@ export default function AdminPanel() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
+  const [authState, setAuthState] = useState("checking"); // checking | guest | admin
+  const [admin, setAdmin] = useState(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
   const [ordersFilterSeed, setOrdersFilterSeed] = useState("همه");
@@ -2755,68 +3324,105 @@ export default function AdminPanel() {
   const [categorySlides, setCategorySlides] = useState([]);
   const [categories, setCategories] = useState([]);
   const [reviews, setReviews] = useState([]);
+  const [metrics, setMetrics] = useState(null);
+  const [settings, setSettings] = useState(null);
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [adminStatus, setAdminStatus] = useState("checking");
-  const [adminNotice, setAdminNotice] = useState("");
+  const [loadWarnings, setLoadWarnings] = useState([]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     setLoadError("");
-    try {
-      const [productsData, ordersData, customersData, articlesData, messagesData, slidersData, categorySlidesData, categoriesData, reviewsData, popularSearchesData, sectionSlidersData] = await Promise.all([
-        fetchProducts(), fetchOrders(), fetchCustomers(), fetchArticles(), fetchAdminMessages(),
-        fetchHomeSliders(), fetchCategorySlides(), fetchAdminCategories(), fetchAllReviews(),
-        fetchPopularSearchesAdmin(), fetchSectionSliders(),
-      ]);
-      setProducts(productsData);
-      setOrders(ordersData || []);
-      setCustomers(customersData);
-      setArticles(articlesData || []);
-      setPopularSearches(popularSearchesData || []);
-      setMessages(messagesData || []);
-      setSliders(slidersData || []);
-      setSectionSliders(sectionSlidersData || []);
-      setCategorySlides(categorySlidesData || []);
-      setCategories(categoriesData || []);
-      setReviews(reviewsData || []);
-    } catch (err) {
-      setLoadError(faError(err, "اتصال به سرور برقرار نشد"));
-    } finally {
-      setLoading(false);
+    setLoadWarnings([]);
+
+    const results = await Promise.allSettled([
+      fetchProducts(),
+      fetchOrders(),
+      fetchCustomers(),
+      fetchArticles(),
+      fetchAdminMessages(),
+      fetchHomeSliders(),
+      fetchCategorySlides(),
+      fetchAdminCategories(),
+      fetchAllReviews(),
+      fetchPopularSearchesAdmin(),
+      fetchSectionSliders(),
+      fetchDashboardMetrics(),
+      fetchSiteSettings(),
+    ]);
+
+    const labels = [
+      "محصولات", "سفارش‌ها", "مشتریان", "مقالات", "پیامک‌ها", "اسلایدر صفحه اصلی",
+      "اسلایدر دسته‌بندی‌ها", "دسته‌بندی‌ها", "دیدگاه‌ها", "جستجوهای پرطرفدار",
+      "ریل‌های بخش‌ها", "آمار داشبورد", "تنظیمات فروشگاه",
+    ];
+    const setters = [
+      (value) => setProducts(value || []),
+      (value) => setOrders(value || []),
+      (value) => setCustomers(value || []),
+      (value) => setArticles(value || []),
+      (value) => setMessages(value || []),
+      (value) => setSliders(value || []),
+      (value) => setCategorySlides(value || []),
+      (value) => setCategories(value || []),
+      (value) => setReviews(value || []),
+      (value) => setPopularSearches(value || []),
+      (value) => setSectionSliders(value || []),
+      (value) => setMetrics(value || null),
+      (value) => setSettings(value || null),
+    ];
+
+    const warnings = [];
+    results.forEach((result, index) => {
+      if (result.status === "fulfilled") {
+        setters[index](result.value);
+      } else {
+        warnings.push(labels[index]);
+      }
+    });
+
+    if (warnings.length === labels.length) {
+      const first = results.find((result) => result.status === "rejected");
+      setLoadError(faError(first?.reason, "اتصال به سرور برقرار نشد"));
+    } else if (warnings.length > 0) {
+      setLoadWarnings(warnings);
     }
+    setLoading(false);
   }, []);
 
-  const checkAdmin = useCallback(async () => {
-    setAdminStatus("checking");
-    setAdminNotice("");
-    if (!getAccessToken()) {
-      setAdminStatus("denied");
-      setLoading(false);
-      return;
-    }
-    try {
-      const profile = await getProfile();
-      const ok = Boolean(
-        profile && (profile.IsAdmin || profile.is_staff || profile.is_superuser),
-      );
-      if (!ok) {
-        setAdminNotice("این حساب دسترسی مدیریت ندارد؛ با حساب مدیر وارد شوید.");
-        setAdminStatus("denied");
-        setLoading(false);
-        return;
-      }
-      setAdminStatus("ok");
-      await loadAll();
-    } catch (err) {
-      setAdminNotice(faError(err, "برای بررسی دسترسی مدیر اتصال به سرور لازم است"));
-      setAdminStatus("denied");
-      setLoading(false);
-    }
-  }, [loadAll]);
+  useEffect(() => {
+    let active = true;
+    const token = getAccessToken();
 
-  useEffect(() => { checkAdmin(); }, [checkAdmin]);
+    if (!token) {
+      setAuthState("guest");
+      setLoading(false);
+      return () => { active = false; };
+    }
+
+    fetchAdminMe()
+      .then((data) => {
+        if (!active) return;
+        setAdmin(data);
+        setAuthState("admin");
+        loadAll();
+      })
+      .catch((err) => {
+        if (!active) return;
+        if (err && (err.unauthorized || err.status === 401 || err.status === 403)) {
+          clearAuth();
+          setAuthState("guest");
+          setLoading(false);
+        } else {
+          setAuthState("admin");
+          setLoadError(faError(err, "بررسی دسترسی مدیر ممکن نشد"));
+          setLoading(false);
+        }
+      });
+
+    return () => { active = false; };
+  }, [loadAll]);
 
   const selectTab = (key) => {
     setActiveTab(key);
@@ -2828,9 +3434,33 @@ export default function AdminPanel() {
     selectTab("orders");
   };
 
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await logoutAdmin();
+    } finally {
+      setAdmin(null);
+      setAuthState("guest");
+      setLoggingOut(false);
+      setActiveTab("dashboard");
+    }
+  };
+
+  const handleLoginSuccess = (adminData) => {
+    setAdmin(adminData || null);
+    setAuthState("admin");
+    loadAll();
+  };
+
   const handleUpdateOrderStatus = async (id, status) => {
     const updated = await updateOrderStatus(id, status);
-    setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status: (updated && updated.status) || status } : o)));
+    setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, ...updated, status: (updated && updated.status) || status } : o)));
+    return updated;
+  };
+
+  const handleUpdateOrderAdmin = async (code, patch) => {
+    const updated = await updateOrderAdmin(code, patch);
+    setOrders((prev) => prev.map((o) => (o.id === code ? { ...o, ...updated } : o)));
     return updated;
   };
 
@@ -2847,8 +3477,9 @@ export default function AdminPanel() {
   const handleBlockCustomer = async (customer, isBlocked) => {
     const updated = await setCustomerBlocked(customer.id, isBlocked);
     setCustomers((prev) =>
-      prev.map((c) => (c.id === customer.id ? { ...c, is_blocked: Boolean(updated.is_blocked) } : c)),
+      prev.map((c) => (c.id === customer.id ? { ...c, is_blocked: Boolean(updated.is_blocked), is_active: Boolean(updated.is_active) } : c)),
     );
+    return updated;
   };
 
   const handleDeleteCustomer = async (customer) => {
@@ -2880,11 +3511,13 @@ export default function AdminPanel() {
   const handleCreateProduct = async (payload) => {
     const created = await createProduct(payload);
     setProducts((prev) => [created, ...prev]);
+    return created;
   };
 
   const handleUpdateProduct = async (id, payload) => {
     const updated = await updateProduct(id, payload);
     setProducts((prev) => prev.map((p) => (p.id === id ? updated : p)));
+    return updated;
   };
 
   const handleDeleteProduct = async (id) => {
@@ -2923,6 +3556,7 @@ export default function AdminPanel() {
   const handleAddSectionSliderItem = async (section, productId) => {
     const created = await createSectionSliderItem(section, productId);
     setSectionSliders((prev) => [...prev, created]);
+    return created;
   };
 
   const handleUpdateSectionSlider = async (id, payload) => {
@@ -2930,6 +3564,7 @@ export default function AdminPanel() {
     setSectionSliders((prev) =>
       prev.map((s) => (s.id === id ? { ...s, ...updated } : s)),
     );
+    return updated;
   };
 
   const handleDeleteSectionSlider = async (id) => {
@@ -2967,11 +3602,13 @@ export default function AdminPanel() {
   const handleCreateCategory = async (payload) => {
     const created = await createAdminCategory(payload);
     setCategories((prev) => [...prev, created]);
+    return created;
   };
 
   const handleUpdateCategory = async (id, payload) => {
     const updated = await updateAdminCategory(id, payload);
     setCategories((prev) => prev.map((c) => (c.id === id ? updated : c)));
+    return updated;
   };
 
   const handleDeleteCategory = async (id) => {
@@ -2984,7 +3621,13 @@ export default function AdminPanel() {
     setReviews((prev) => prev.filter((r) => r.id !== id));
   };
 
-  if (adminStatus === "checking" || (adminStatus === "ok" && loading)) {
+  const handleUpdateReview = async (id, payload) => {
+    const updated = await updateReview(id, payload);
+    setReviews((prev) => prev.map((r) => (r.id === id ? { ...r, ...updated } : r)));
+    return updated;
+  };
+
+  if (authState === "checking" || (authState === "admin" && loading)) {
     return (
       <div className="app" dir="rtl" lang="fa">
         <FullScreenState kind="loading" />
@@ -2992,21 +3635,26 @@ export default function AdminPanel() {
     );
   }
 
-  if (adminStatus === "denied") {
+  if (authState === "guest") {
     return (
       <div className="app" dir="rtl" lang="fa">
-        <AdminLoginForm notice={adminNotice} onLoginSuccess={checkAdmin} />
+        <AdminLoginForm onLoginSuccess={handleLoginSuccess} />
       </div>
     );
   }
 
-  if (loadError) {
+  if (loadError && products.length === 0 && orders.length === 0) {
     return (
       <div className="app" dir="rtl" lang="fa">
         <FullScreenState kind="error" message={loadError} onRetry={loadAll} />
       </div>
     );
   }
+
+  const pendingReviews = reviews.filter((review) => !review.is_approved).length;
+  const pendingContact = metrics?.summary?.pending_messages_count ?? 0;
+  const pendingQuestions = metrics?.summary?.unanswered_questions_count ?? 0;
+  const alertsCount = pendingReviews + pendingContact + pendingQuestions;
 
   return (
     <div className="app" dir="rtl" lang="fa">
@@ -3046,6 +3694,11 @@ export default function AdminPanel() {
           <nav className="nav">
             {NAV.map((item) => {
               const active = activeTab === item.key;
+              const badge =
+                item.key === "reviews" ? pendingReviews
+                  : item.key === "questions" ? pendingQuestions
+                    : item.key === "contactMessages" ? pendingContact
+                      : 0;
               return (
                 <button
                   key={item.key}
@@ -3058,6 +3711,7 @@ export default function AdminPanel() {
                   <span className="nav-dot" aria-hidden="true" />
                   <item.icon size={17} aria-hidden="true" />
                   {sidebarOpen && <span>{item.label}</span>}
+                  {sidebarOpen && badge > 0 && <span className="nav-badge mono">{num(badge)}</span>}
                 </button>
               );
             })}
@@ -3082,43 +3736,65 @@ export default function AdminPanel() {
               <h1>{NAV.find((n) => n.key === activeTab)?.label}</h1>
             </div>
             <div className="topbar-actions">
-              <button type="button" className="icon-btn" aria-label="اعلان‌ها">
+              <button type="button" className="icon-btn" aria-label="اعلان‌ها" onClick={() => selectTab("reviews")} title="موارد نیازمند بررسی">
                 <Bell size={17} aria-hidden="true" />
-                <span className="notif-dot" aria-hidden="true" />
+                {alertsCount > 0 && <span className="notif-dot" aria-hidden="true" />}
               </button>
-              <div className="avatar" aria-label="حساب کاربری مدیر" role="img">مد</div>
+              <div className="admin-identity">
+                <span className="avatar" aria-label="حساب کاربری مدیر" role="img">
+                  {(admin?.name || "مد").slice(0, 1)}
+                </span>
+                <div className="admin-identity-text">
+                  <span className="bold small">{admin?.name || "مدیر"}</span>
+                  <span className="mono muted small" dir="ltr">{admin?.phone || ""}</span>
+                </div>
+              </div>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={handleLogout} disabled={loggingOut}>
+                {loggingOut ? <RefreshCw size={14} className="spin" /> : <LogOut size={14} />}
+                خروج
+              </button>
             </div>
           </header>
 
+          <div className="content">
+            {loadWarnings.length > 0 && (
+              <div className="inline-error" role="alert">
+                <span>
+                  این بخش‌ها بارگذاری نشدند: {loadWarnings.join("، ")}
+                </span>
+                <button type="button" className="link-btn" onClick={loadAll}>تلاش مجدد</button>
+              </div>
+            )}
 
-<div className="content">
             {activeTab === "dashboard" && (
               <Dashboard
+                metrics={metrics}
                 products={products}
-                categories={categories}
-                reviews={reviews}
-                messages={messages}
                 orders={orders}
-                onGoProducts={() => selectTab("products")}
+                onGo={selectTab}
                 onGoOrders={goToOrders}
               />
             )}
+
             {activeTab === "products" && (
               <Products
                 products={products}
+                categories={categories}
                 onCreate={handleCreateProduct}
                 onUpdate={handleUpdateProduct}
                 onDelete={handleDeleteProduct}
                 onQuickRating={handleQuickRating}
-              />
-            )}
-            {activeTab === "events" && (
-              <SpecialProducts
-                products={products}
-                sliders={sectionSliders}
                 onToggleFlag={handleToggleProductFlag}
               />
             )}
+
+            {activeTab === "events" && (
+              <SpecialProducts
+                products={products}
+                onToggleFlag={handleToggleProductFlag}
+              />
+            )}
+
             {activeTab === "special" && (
               <SectionSliders
                 sliders={sectionSliders}
@@ -3128,6 +3804,7 @@ export default function AdminPanel() {
                 onDelete={handleDeleteSectionSlider}
               />
             )}
+
             {activeTab === "sliders" && (
               <HomeSliders
                 sliders={sliders}
@@ -3136,7 +3813,8 @@ export default function AdminPanel() {
                 onDelete={handleDeleteSlider}
               />
             )}
-                        {activeTab === "categorySlides" && (
+
+            {activeTab === "categorySlides" && (
               <CategorySlides
                 slides={categorySlides}
                 onCreate={handleCreateCategorySlide}
@@ -3144,6 +3822,7 @@ export default function AdminPanel() {
                 onDelete={handleDeleteCategorySlide}
               />
             )}
+
             {activeTab === "categories" && (
               <CategoriesManager
                 categories={categories}
@@ -3152,32 +3831,46 @@ export default function AdminPanel() {
                 onDelete={handleDeleteCategory}
               />
             )}
+
             {activeTab === "reviews" && (
-              <ReviewsManager reviews={reviews} onDelete={handleDeleteReview} />
+              <ReviewsManager
+                reviews={reviews}
+                onDelete={handleDeleteReview}
+                onUpdate={handleUpdateReview}
+              />
             )}
+
+            {activeTab === "questions" && <Questions />}
+
+            {activeTab === "coupons" && <Coupons />}
+
             {activeTab === "orders" && (
               <Orders
                 orders={orders}
                 onUpdateStatus={handleUpdateOrderStatus}
+                onUpdateOrder={handleUpdateOrderAdmin}
                 initialStatusFilter={ordersFilterSeed}
+                settings={settings}
               />
             )}
-            {activeTab === "customers" && (
-        <Customers
-          customers={customers}
-          onBlockToggle={handleBlockCustomer}
-          onDelete={handleDeleteCustomer}
-        />
-      )}
 
-      {activeTab === "popularSearches" && (
-        <PopularSearches
-          items={popularSearches}
-          onCreate={handleCreatePopularSearch}
-          onUpdate={handleUpdatePopularSearch}
-          onDelete={handleDeletePopularSearch}
-        />
-      )}
+            {activeTab === "customers" && (
+              <Customers
+                customers={customers}
+                onBlockToggle={handleBlockCustomer}
+                onDelete={handleDeleteCustomer}
+              />
+            )}
+
+            {activeTab === "popularSearches" && (
+              <PopularSearches
+                items={popularSearches}
+                onCreate={handleCreatePopularSearch}
+                onUpdate={handleUpdatePopularSearch}
+                onDelete={handleDeletePopularSearch}
+              />
+            )}
+
             {activeTab === "messages" && (
               <MessagesSection
                 messages={messages}
@@ -3186,6 +3879,9 @@ export default function AdminPanel() {
                 onDelete={handleDeleteMessage}
               />
             )}
+
+            {activeTab === "contactMessages" && <ContactMessages />}
+
             {activeTab === "articles" && (
               <Articles
                 articles={articles}
@@ -3194,8 +3890,12 @@ export default function AdminPanel() {
                 onDelete={handleDeleteArticle}
               />
             )}
-            {activeTab === "reports" && <Reports products={products} orders={orders} />}
-            {activeTab === "settings" && <SettingsView />}
+
+            {activeTab === "reports" && (
+              <Reports metrics={metrics} products={products} orders={orders} />
+            )}
+
+            {activeTab === "settings" && <SiteSettings />}
           </div>
         </main>
       </div>

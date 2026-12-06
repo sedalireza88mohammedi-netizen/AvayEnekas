@@ -1,0 +1,141 @@
+import { Printer, X } from "lucide-react";
+import { toman, num } from "../utils";
+
+export default function InvoiceModal({ order, settings, onClose }) {
+  if (!order) return null;
+
+  const items = order.order_items || [];
+  const storeTitle = settings?.title || "فروشگاه آوای انعکاس";
+  const storeAddress = settings?.address || "";
+  const storePhone = settings?.phone_support || "";
+
+  const handlePrint = () => {
+    document.body.classList.add("printing-invoice");
+    const cleanup = () => {
+      document.body.classList.remove("printing-invoice");
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+    window.print();
+    setTimeout(cleanup, 1500);
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal modal--invoice" onClick={(event) => event.stopPropagation()}>
+        <div className="modal-header no-print">
+          <h3>فاکتور سفارش {order.id}</h3>
+          <button type="button" onClick={onClose} className="icon-btn" aria-label="بستن پنجره">
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="modal-body">
+          <div className="invoice-print">
+            <div className="invoice-head">
+              <div>
+                <h2>{storeTitle}</h2>
+                {storeAddress && <p className="muted small">{storeAddress}</p>}
+                {storePhone && <p className="muted small mono" dir="ltr">{storePhone}</p>}
+              </div>
+              <div className="invoice-meta">
+                <p className="bold">فاکتور فروش</p>
+                <p className="mono small">شماره: {order.id}</p>
+                <p className="mono small">تاریخ: {order.date || "—"}</p>
+              </div>
+            </div>
+
+            <div className="invoice-grid">
+              <div>
+                <p className="muted small">مشتری</p>
+                <p className="bold">{order.customer || "—"}</p>
+              </div>
+              <div>
+                <p className="muted small">تلفن</p>
+                <p className="mono small" dir="ltr">{order.phone || "—"}</p>
+              </div>
+              <div>
+                <p className="muted small">ایمیل</p>
+                <p className="mono small" dir="ltr">{order.email || "—"}</p>
+              </div>
+              <div>
+                <p className="muted small">روش ارسال</p>
+                <p className="small">{order.shipping_method || "—"}</p>
+              </div>
+              <div style={{ gridColumn: "1 / -1" }}>
+                <p className="muted small">آدرس</p>
+                <p className="small">{order.address || "—"}</p>
+              </div>
+            </div>
+
+            <table className="invoice-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>کالا</th>
+                  <th>قیمت واحد</th>
+                  <th>تعداد</th>
+                  <th>جمع</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item, index) => (
+                  <tr key={item.id || index}>
+                    <td className="mono">{num(index + 1)}</td>
+                    <td>
+                      {item.product_name}
+                      {item.variant_title ? <span className="muted small"> ({item.variant_title})</span> : null}
+                    </td>
+                    <td className="mono">{toman(item.price)}</td>
+                    <td className="mono">{num(item.quantity)}</td>
+                    <td className="mono">{toman(item.subtotal ?? item.price * item.quantity)}</td>
+                  </tr>
+                ))}
+                {items.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="muted">قلمی ثبت نشده است</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+
+            <div className="invoice-totals">
+              <div className="invoice-total-row">
+                <span className="muted">جمع کالاها</span>
+                <span className="mono">{toman(order.raw_total ?? 0)}</span>
+              </div>
+              <div className="invoice-total-row">
+                <span className="muted">هزینه ارسال</span>
+                <span className="mono">{toman(order.shipping_cost ?? 0)}</span>
+              </div>
+              {order.discount_amount > 0 && (
+                <div className="invoice-total-row">
+                  <span className="muted">تخفیف {order.coupon_code ? `(${order.coupon_code})` : ""}</span>
+                  <span className="mono">- {toman(order.discount_amount)}</span>
+                </div>
+              )}
+              <div className="invoice-total-row is-final">
+                <span>مبلغ قابل پرداخت</span>
+                <span className="mono">{toman(order.total ?? 0)}</span>
+              </div>
+            </div>
+
+            <div className="invoice-foot">
+              <span>وضعیت پرداخت: {order.payment}</span>
+              {order.tracking_code && <span className="mono">کد رهگیری: {order.tracking_code}</span>}
+            </div>
+          </div>
+
+          <div className="modal-actions no-print">
+            <button type="button" className="btn btn-primary" onClick={handlePrint}>
+              <Printer size={16} /> چاپ / ذخیره PDF
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={onClose}>
+              بستن
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
