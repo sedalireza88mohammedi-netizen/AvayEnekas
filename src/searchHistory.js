@@ -2,8 +2,6 @@
  * تاریخچه جستجوی کاربر — ذخیره‌سازی محلی (localStorage) روی همان دستگاه.
  * هر جمله با اولین بار ورود، به اول لیست می‌رود و تکراری‌ها حذف می‌شوند.
  */
-import { recordSearch } from "./api";
-
 const HISTORY_KEY = "avay_search_history";
 const MAX_HISTORY = 8;
 
@@ -42,9 +40,7 @@ export function clearSearchHistory() {
   return [];
 }
 
-/** یک جستجوی واقعی را در تاریخچه و در لیست پرطرفدارهای سرور ثبت می‌کند */
+/** یک جستجوی واقعی را در تاریخچه‌ی محلی ثبت می‌کند */
 export function saveSearch(term) {
-  const history = addSearchHistory(term);
-  recordSearch(term).catch(() => {});
-  return history;
+  return addSearchHistory(term);
 }

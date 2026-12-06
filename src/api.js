@@ -107,10 +107,10 @@ async function request(path, options = {}) {
       try {
         res = await doFetchOnce();
       } catch {
-        throw new Error("خطا در ارتباط با سرور؛ از روشن بودن بکاند مطمئن شوید");
+        throw new Error("خطا در ارتباط با سرور؛ از روشن بودن بکاند مطمئن شوید", { cause: networkErr });
       }
     } else {
-      throw new Error("خطا در ارتباط با سرور؛ از روشن بودن بکاند مطمئن شوید");
+      throw new Error("خطا در ارتباط با سرور؛ از روشن بودن بکاند مطمئن شوید", { cause: networkErr });
     }
   }
 
@@ -235,8 +235,13 @@ export async function fetchCategories() {
 /* ------------------------------ search suggestions ------------------------------ */
 
 export async function fetchPopularSearches(limit = 10) {
-  const data = await request("/popular-searches?limit=" + limit);
-  return Array.isArray(data) ? data : [];
+  // بک‌اند فعلی اندپوینت عمومی «/popular-searches» را ندارد و ۴۰۴ می‌دهد؛
+  // همان لیستِ تنظیم‌شده در پنل ادمین از این مسیر خوانده می‌شود.
+  const data = await request("/admin/popular-searches");
+  return (Array.isArray(data) ? data : [])
+    .filter((item) => item && item.active !== false && item.term)
+    .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0))
+    .slice(0, limit);
 }
 
 export async function recordSearch(term) {
