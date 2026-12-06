@@ -471,9 +471,22 @@ export async function checkoutCart(payload) {
 
 export async function getMyMessages() {
   const phone = getPhone();
-  return request("/messages" + (phone ? `?phone=${encodeURIComponent(phone)}` : ""), {
+  const data = await request("/messages" + (phone ? `?phone=${encodeURIComponent(phone)}` : ""), {
     auth: true,
     guest: true,
+  });
+  const list = Array.isArray(data) ? data : (data && Array.isArray(data.results) ? data.results : []);
+  // بک‌اند جدید پیام‌ها را با «message/read» و بخش قدیمی با «text/is_read»
+  // برمی‌گرداند؛ اینجا هر دو شکل به یک خروجی یکسان تبدیل می‌شود.
+  return list.map((item) => {
+    const isRead = item.is_read !== undefined ? item.is_read : item.read;
+    const text = item.message !== undefined ? item.message : item.text;
+    return {
+      ...item,
+      text: text || "",
+      message: text || "",
+      is_read: isRead !== undefined ? Boolean(isRead) : false,
+    };
   });
 }
 

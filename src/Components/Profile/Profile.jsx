@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, useCallback } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import "./profile.css"
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -133,8 +133,9 @@ function Profile() {
   })
   const [newAddress, setNewAddress] = useState({ title: "", address: "", postal_code: "" })
   const [showAddAddress, setShowAddAddress] = useState(false)
-  const [loading, setLoading] = useState(true)
   const logged = isLoggedIn()
+  // کاربر مهمان نیازی به حالت «در حال بارگذاری» ندارد.
+  const [loading, setLoading] = useState(logged)
 
   const [formData, setFormData] = useState({
     NameAndFamily: "",
@@ -163,6 +164,16 @@ function Profile() {
   const { markOneMessageRead, favorites } = useCartStore();
   const favBootRef = useRef(false);
 
+  const reloadFavorites = useCallback(async () => {
+    const favs = await getFavorites().catch(() => []);
+    setInterestedList(favs);
+  }, []);
+
+  const reloadMessages = useCallback(async () => {
+    const msgs = await getMyMessages().catch(() => []);
+    setMessages(msgs || []);
+  }, []);
+
   useEffect(() => {
     if (!logged) return;
     if (!favBootRef.current) {
@@ -170,8 +181,7 @@ function Profile() {
       return;
     }
     reloadFavorites();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [favorites, logged]);
+  }, [favorites, logged, reloadFavorites]);
 
   const allMessagesRead = messages.length > 0 && messages.every((m) => m.is_read);
 
@@ -190,6 +200,7 @@ function Profile() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (searchParams.get("tab") === "messages") setPage("Messages");
   }, [searchParams]);
 
@@ -204,7 +215,7 @@ function Profile() {
   }, []);
 
   useEffect(() => {
-    if (!logged) { setLoading(false); return; }
+    if (!logged) return;
     let active = true;
 
     const load = async () => {
@@ -308,9 +319,16 @@ function Profile() {
     navigate("/");
   };
 
-  const reloadFavorites = async () => {
-    const favs = await getFavorites().catch(() => []);
-    setInterestedList(favs);
+  const openInterestedTab = () => {
+    setPage("Interested");
+    // بعد از افزودن محصول از صفحه‌ی محصول، لیست را تازه از سرور می‌خوانیم
+    // تا حتی در صورت هم‌زمان بودن درخواست‌ها، محصول جدید نمایش داده شود.
+    reloadFavorites();
+  };
+
+  const openMessagesTab = () => {
+    setPage("Messages");
+    reloadMessages();
   };
 
   const handleRemoveFavorite = async (productId) => {
@@ -395,12 +413,12 @@ function Profile() {
           </button>
           <h6 className="LinePro"></h6>
 
-          <button onClick={() => setPage("Interested")} className={page === "Interested" ? "sideBar-active" : "OptionBtn"}>
+          <button onClick={openInterestedTab} className={page === "Interested" ? "sideBar-active" : "OptionBtn"}>
             <FontAwesomeIcon icon={faHeart} /> علاقه‌مندی‌ها
           </button>
           <h6 className="LinePro"></h6>
 
-          <button onClick={() => setPage("Messages")} className={page === "Messages" ? "sideBar-active" : "OptionBtn"}>
+          <button onClick={openMessagesTab} className={page === "Messages" ? "sideBar-active" : "OptionBtn"}>
             <FontAwesomeIcon icon={faBell} /> پیام‌ها
           </button>
           <h6 className="LinePro"></h6>

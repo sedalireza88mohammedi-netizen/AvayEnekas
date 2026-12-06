@@ -4,6 +4,7 @@ import { isLoggedIn } from './auth';
 
 const StoreContext = createContext(null);
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useCartStore() {
   const ctx = useContext(StoreContext);
   if (!ctx) throw new Error('useCartStore باید داخل StoreProvider استفاده شود');
@@ -61,7 +62,10 @@ export function StoreProvider({ children }) {
     }
     try {
       const msgs = await getMyMessages();
-      setUnreadCount((msgs || []).filter((m) => !m.is_read).length);
+      // بک‌اند جدید فیلد «read» و بک‌اند قدیمی «is_read» را برمی‌گرداند.
+      setUnreadCount(
+        (msgs || []).filter((m) => !(m.is_read ?? m.read)).length
+      );
     } catch {
       /* نادیده گرفته می‌شود */
     }
@@ -109,6 +113,8 @@ export function StoreProvider({ children }) {
 
   const markOneMessageRead = useCallback(
     async (id) => {
+      // شمارنده بلافاصله کم می‌شود تا کاربر منتظر پاسخ سرور نماند.
+      setUnreadCount((count) => Math.max(0, count - 1));
       try {
         await markMessageRead(id);
       } catch {
@@ -123,26 +129,26 @@ export function StoreProvider({ children }) {
     async (id) => {
       const num = Number(id);
       const wasFav = favRef.current.has(num);
-      if (wasFav) {
-        setFavorites((prev) => {
-          const s = new Set(prev);
-          s.delete(num);
-          return s;
-        });
-        removeFavorite(num).catch(() => refreshFavorites());
-      } else {
-        setFavorites((prev) => {
-          const s = new Set(prev);
-          s.add(num);
-          return s;
-        });
-        addFavorite(num).catch(() => refreshFavorites());
+      // وضعیت جدید را هم در state و هم در ref به‌صورت هم‌زمان ذخیره می‌کنیم
+      // تا آیکون قلب بلافاصله تغییر کند و کلیک دوباره هم درست عمل کند.
+      const next = new Set(favRef.current);
+      if (wasFav) next.delete(num);
+      else next.add(num);
+      favRef.current = next;
+      setFavorites(next);
+
+      try {
+        if (wasFav) await removeFavorite(num);
+        else await addFavorite(num);
+      } catch {
+        refreshFavorites();
       }
     },
     [refreshFavorites]
   );
 
-  const isFavorite = useCallback((id) => favRef.current.has(Number(id)), []);
+  // از state خوانده می‌شود تا هر تغییر علاقه‌مندی‌ها باعث رندر دوباره آیکون شود.
+  const isFavorite = useCallback((id) => favorites.has(Number(id)), [favorites]);
 
   return (
     <StoreContext.Provider
