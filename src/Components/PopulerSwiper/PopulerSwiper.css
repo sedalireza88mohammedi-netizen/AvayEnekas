@@ -448,15 +448,15 @@
     }
 
     .product-card {
-        min-width: 170px;
-        width: 170px;
+        min-width: 120px;
+        width: 120px;
         margin: 5px;
 
     }
 
     .end-card {
-        min-width: 150px;
-        width: 150px;
+        min-width: 120px;
+        width: 120px;
         height: auto;
     }
 }
