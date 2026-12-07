@@ -18,4 +18,12 @@ export default defineConfig([
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
   },
+  {
+    // افکت‌های بارگذاری داده در پنل مدیریت عمداً وضعیت loading/خطا را
+    // به‌صورت همگام تنظیم می‌کنند؛ این قاعده برای آن‌ها بازدارنده نیست.
+    files: ['src/Components/AdminPannel/**/*.{js,jsx}'],
+    rules: {
+      'react-hooks/set-state-in-effect': 'off',
+    },
+  },
 ])

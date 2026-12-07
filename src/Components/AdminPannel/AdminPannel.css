@@ -2266,3 +2266,442 @@
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
 }
+
+/* ==========================================================================
+   تکمیل‌های پنل مدیریت (فرم‌های پیشرفته، پرسش‌ها، فاکتور و ...)
+   ========================================================================== */
+
+.app .dash-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+@media (max-width: 1100px) {
+  .app .dash-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.app .nav-badge {
+  margin-inline-start: auto;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 10px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.app .admin-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app .admin-identity-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+@media (max-width: 720px) {
+  .app .admin-identity-text {
+    display: none;
+  }
+}
+
+.app .flag-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 190px;
+}
+
+.app .flag-chip {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 10.5px;
+  line-height: 1.6;
+  padding: 1px 8px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 0.18s var(--ease), color 0.18s var(--ease), border-color 0.18s var(--ease);
+}
+
+.app .flag-chip:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.app .flag-chip.is-active {
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
+  color: #fff;
+}
+
+.app .flag-chip:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.app .spec-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.app .spec-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .app .spec-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.app .variant-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  background: var(--surface);
+}
+
+.app .variant-row p {
+  margin: 0;
+}
+
+.app .variant-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.app .variant-add {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 0.9fr 0.7fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+@media (max-width: 900px) {
+  .app .variant-add {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.app .question-card {
+  padding: 16px 18px;
+}
+
+.app .question-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.app .question-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.app .question-user {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+}
+
+.app .question-text {
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+
+.app .answer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px dashed var(--border);
+  padding-top: 10px;
+}
+
+.app .answer-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+.app .answer-row > svg {
+  margin-top: 3px;
+  color: var(--text-muted);
+  flex: none;
+}
+
+.app .answer-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.app .answer-body p {
+  margin: 0;
+}
+
+.app .answer-author {
+  margin-bottom: 2px !important;
+}
+
+.app .section-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  margin: 18px 0 10px;
+}
+
+.app .order-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 800px) {
+  .app .order-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.app .order-totals {
+  margin-top: 10px;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+
+.app .history-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.app .history-list li {
+  padding: 6px 10px;
+  background: var(--bg);
+  border-radius: 8px;
+}
+
+.app .message-body {
+  white-space: pre-wrap;
+  line-height: 1.9;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  margin: 12px 0;
+}
+
+.app .check-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+
+/* ------------------------------ فاکتور ------------------------------ */
+
+.app .modal--invoice {
+  max-width: 740px;
+  width: min(740px, 94vw);
+}
+
+.app .invoice-print {
+  color: #111;
+  padding: 4px;
+}
+
+.app .invoice-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 2px solid #e6e7ea;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+}
+
+.app .invoice-head h2 {
+  margin: 0 0 4px;
+  font-size: 1.05rem;
+}
+
+.app .invoice-head p {
+  margin: 0;
+}
+
+.app .invoice-meta {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app .invoice-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 16px;
+  background: #f6f7f8;
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 14px;
+}
+
+.app .invoice-grid p {
+  margin: 0;
+}
+
+.app .invoice-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.app .invoice-table th,
+.app .invoice-table td {
+  border: 1px solid #dcdfe3;
+  padding: 7px 8px;
+  text-align: center;
+}
+
+.app .invoice-table th {
+  background: #f6f7f8;
+}
+
+.app .invoice-totals {
+  margin-top: 12px;
+  margin-inline-start: auto;
+  max-width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.app .invoice-total-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.app .invoice-total-row.is-final {
+  border-top: 2px solid #dcdfe3;
+  padding-top: 6px;
+  font-weight: 700;
+}
+
+.app .invoice-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  font-size: 0.8rem;
+  color: #555;
+}
+
+@media print {
+  body.printing-invoice * {
+    visibility: hidden !important;
+  }
+
+  body.printing-invoice .invoice-print,
+  body.printing-invoice .invoice-print * {
+    visibility: visible !important;
+  }
+
+  body.printing-invoice .invoice-print {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    padding: 0;
+  }
+
+  body.printing-invoice .no-print {
+    display: none !important;
+  }
+}
+
+/* -------------------- روش‌های ورود به پنل -------------------- */
+
+.app .login-methods {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 4px;
+  margin-bottom: 20px;
+}
+
+.app .login-method {
+  border: 0;
+  background: transparent;
+  border-radius: 999px;
+  padding: 9px 12px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 0.18s var(--ease), color 0.18s var(--ease), box-shadow 0.18s var(--ease);
+}
+
+.app .login-method:hover {
+  color: var(--text);
+}
+
+.app .login-method.is-active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+.app .product-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 220px;
+}
+
+.app .product-cell-body {
+  min-width: 0;
+}
+
+.app .product-cell-body p {
+  margin: 0;
+  white-space: normal;
+}
+
+.app .password-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.app .password-field input {
+  flex: 1;
+  min-width: 0;
+}
