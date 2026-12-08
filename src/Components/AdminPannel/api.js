@@ -30,31 +30,52 @@ export function faError(err, fallback = "خطا در برقراری ارتباط
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// اگر سرور یا شبکه پاسخ ندهد، درخواست نباید تا ابد معلق بماند؛ وگرنه
+// صفحهٔ «در حال بارگذاری» پنل مدیریت هیچ‌وقت تمام نمی‌شود.
+const REQUEST_TIMEOUT_MS = 15000;
+
 async function request(path, options = {}, allowRefresh = true) {
-  const { headers: extraHeaders, ...rest } = options;
+  const { headers: extraHeaders, signal: externalSignal, ...rest } = options;
   const method = (rest.method || "GET").toUpperCase();
 
   const buildInit = () => {
     const headers = { ...(extraHeaders || {}) };
     const token = getAccessToken();
     if (token) headers.Authorization = "Bearer " + token;
-    return { ...rest, headers };
+
+    let signal = externalSignal;
+    let done = () => {};
+    if (!signal) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+      signal = controller.signal;
+      done = () => clearTimeout(timer);
+    }
+    return { init: { ...rest, headers, signal }, done };
   };
 
+  const TIMEOUT_MESSAGE = "پاسخ سرور بیش از حد طول کشید؛ لطفاً دوباره تلاش کنید";
+
   let res;
+  let built = buildInit();
   try {
-    res = await fetch(API_BASE_URL + path, buildInit());
+    res = await fetch(API_BASE_URL + path, built.init);
+    built.done();
   } catch {
+    built.done();
     if (method === "GET" || method === "HEAD") {
       // کانکشن keep-alive کهنه ممکن است بسته شود؛ یک بار با سوکت تازه تلاش می‌کنیم
       await sleep(400);
+      built = buildInit();
       try {
-        res = await fetch(API_BASE_URL + path, buildInit());
+        res = await fetch(API_BASE_URL + path, built.init);
+        built.done();
       } catch {
-        throw new Error("خطا در ارتباط با سرور؛ از روشن بودن بک‌اند مطمئن شوید");
+        built.done();
+        throw new Error(TIMEOUT_MESSAGE);
       }
     } else {
-      throw new Error("خطا در ارتباط با سرور؛ از روشن بودن بک‌اند مطمئن شوید");
+      throw new Error(TIMEOUT_MESSAGE);
     }
   }
 

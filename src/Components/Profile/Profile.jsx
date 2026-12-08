@@ -401,7 +401,7 @@ function Profile() {
   return (
     <div className="ContaimerAllPro">
       <div className="SideBar">
-        <SafeImg className="AccountImage" src="/Images/AccountImage.png" alt="تصویر حساب کاربری" />
+        <SafeImg className="AccountImage" src="/Images/AccountImage.jpg" alt="تصویر حساب کاربری" />
         <div className="subjects">
           <h3>{profile.NameAndFamily || "کاربر آوای انعکاس"}</h3>
           <h4>{profile.Number || getPhone() || ""}</h4>

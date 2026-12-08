@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Package, ShoppingCart, Users,
   Search, Plus, Pencil, Trash2, X, ChevronDown, TrendingUp,
@@ -9,10 +9,6 @@ import {
   Star, Images, PlusCircle, MinusCircle, FolderOpen, MessagesSquare,
   Layers, Check, SlidersHorizontal, Eye, EyeOff, LogOut, ShieldCheck,
 } from "lucide-react";
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, PieChart, Pie, Cell,
-} from "recharts";
 import "./AdminPannel.css";
 import { clearAuth, getAccessToken } from "../../auth";
 import { sendOtpCode, verifyOtpCode } from "../../api";
@@ -21,7 +17,7 @@ import { cx, toman, num, faDate, sortPopularSearches } from "./utils";
 import { Badge, Modal, Field, StatCard, FullScreenState } from "./ui";
 import {
   NAV, ORDER_STATUSES, PAYMENT_STATUSES, ARTICLE_STATUSES, SPECIAL_SECTIONS,
-  SLIDER_TABS, PRODUCT_FLAGS, PIE_COLORS, CHART_INK,
+  SLIDER_TABS, PRODUCT_FLAGS,
 } from "./constants";
 import {
   CATEGORY_LIST,
@@ -50,6 +46,15 @@ import Coupons from "./tabs/Coupons";
 import ContactMessages from "./tabs/ContactMessages";
 import Questions from "./tabs/Questions";
 import InvoiceModal from "./tabs/InvoiceModal";
+
+// نمودارها فقط در تب «گزارش‌ها» لازم می‌شوند؛ جدا کردنشان باعث می‌شود
+// پنل مدیریت سریع‌تر بالا بیاید (recharts حجم زیادی دارد).
+const SalesChart = lazy(() => import("./ReportsCharts").then((m) => ({ default: m.SalesChart })));
+const CategoryShareChart = lazy(() => import("./ReportsCharts").then((m) => ({ default: m.CategoryShareChart })));
+
+function ChartFallback() {
+  return <p className="empty-row">در حال بارگذاری نمودار…</p>;
+}
 
 function AdminLoginForm({ onLoginSuccess }) {
   const [method, setMethod] = useState("password"); // password | otp
@@ -2551,15 +2556,9 @@ function Reports({ metrics, products, orders }) {
         <h2>فروش ماهانه</h2>
         <p className="muted">بر حسب میلیون تومان — محاسبه‌شده از سفارش‌های پرداخت‌شده</p>
         {salesByMonth.some((row) => row.sales > 0) ? (
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={salesByMonth}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F2F4" vertical={false} />
-              <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#9CA3AF" }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 11, fill: "#9CA3AF" }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #E5E7EB", fontSize: 12 }} />
-              <Bar dataKey="sales" fill={CHART_INK} radius={[6, 6, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+          <Suspense fallback={<ChartFallback />}>
+            <SalesChart data={salesByMonth} />
+          </Suspense>
         ) : (
           <p className="empty-row">هنوز سفارش پرداخت‌شده‌ای برای نمایش نمودار وجود ندارد</p>
         )}
@@ -2588,16 +2587,9 @@ function Reports({ metrics, products, orders }) {
         <h2>سهم دسته‌بندی‌ها</h2>
         <p className="muted">بر اساس تعداد محصولات ثبت‌شده</p>
         {categoryShare.length > 0 ? (
-          <ResponsiveContainer width="100%" height={280}>
-            <PieChart>
-              <Pie data={categoryShare} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} paddingAngle={2}>
-                {categoryShare.map((entry, index) => (
-                  <Cell key={entry.name} fill={PIE_COLORS[index % PIE_COLORS.length]} />
-                ))}
-              </Pie>
-              <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #E5E7EB", fontSize: 12 }} />
-            </PieChart>
-          </ResponsiveContainer>
+          <Suspense fallback={<ChartFallback />}>
+            <CategoryShareChart data={categoryShare} />
+          </Suspense>
         ) : (
           <p className="empty-row">محصولی برای نمایش نیست</p>
         )}
