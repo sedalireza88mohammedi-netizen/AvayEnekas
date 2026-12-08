@@ -710,7 +710,36 @@ a {
         font-size: 13px;
     }
 
-    
+    .mobile-bell-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 44px;
+        width: 44px;
+        height: 44px;
+        border: none;
+        border-radius: 50%;
+        background: #ffffff;
+        color: #233333;
+        font-size: 20px;
+        cursor: pointer;
+        margin-left: -65px;
+        border: 1px solid #333333;
+    }
+
+    .mobile-bell-btn:hover {
+        border: 1px solid #000;
+        color: #000;
+    }
+
+    .mobile-bell-btn .bell-unread-badge {
+        top: -4px;
+        left: -4px;
+        font-size: 10px;
+        min-width: 16px;
+        height: 16px;
+    }
+
     .search-pop {
         border-radius: 16px;
         margin-top: 4px;
