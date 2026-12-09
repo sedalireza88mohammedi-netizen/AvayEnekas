@@ -23,7 +23,7 @@ function Footer() {
 
                     <div className="iconContainerFooter">
                         <a title='پیج اینستگرام ما' href="https://www.instagram.com/enekas_ava?igsh=MWVob2ppamdlcWtqMg==" target='_blank' rel='noopener noreferrer'><FontAwesomeIcon icon={faInstagram} /></a>
-                        <a title='نشانی ایتا ما' href="https://eitaa.com/enekas_ava" target='_blank' rel='noopener noreferrer'><img src="Images/Itta-Icon.jpg" alt="ایتای ما" /></a>
+                        <a title='نشانی ایتا ما' href="https://eitaa.com/enekas_ava" target='_blank' rel='noopener noreferrer'><img src="Images/Itta-Icon.jpg" loading="lazy" decoding="async" alt="ایتای ما" /></a>
                     </div>
 
                 </div>
@@ -80,7 +80,7 @@ function Footer() {
                   
 
                     <div className="footer-map" onClick={() => window.open(neshanUrl, "_blank", "noopener,noreferrer")}>
-                        <img title="موقعیت مکانی فروشگاه آوای" src="Images/Map-Image.jpg" alt="لوکیشن فروشگاه آوای انعکاس" className="map-image" />
+                        <img title="موقعیت مکانی فروشگاه آوای" src="Images/Map-Image.jpg" loading="lazy" decoding="async" alt="لوکیشن فروشگاه آوای انعکاس" className="map-image" />
                     </div>
 
                 </div>

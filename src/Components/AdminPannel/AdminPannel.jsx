@@ -13,6 +13,7 @@ import "./AdminPannel.css";
 import { clearAuth, getAccessToken } from "../../auth";
 import { sendOtpCode, verifyOtpCode } from "../../api";
 import { toEnglishDigits } from "../../utils/digits";
+import { compressImageFile } from "../../utils/compressImage";
 import { cx, toman, num, faDate, sortPopularSearches } from "./utils";
 import { Badge, Modal, Field, StatCard, FullScreenState } from "./ui";
 import {
@@ -501,10 +502,11 @@ function Products({ products, categories, onCreate, onUpdate, onDelete, onQuickR
       .catch(() => { /* فهرست اولیه کافی است */ });
   };
 
-  const handleImageUpload = (e) => {
+  const handleImageUpload = async (e) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
-    const newImages = files.map((file) => ({ id: uid(), url: URL.createObjectURL(file), name: file.name, file }));
+    const prepared = await Promise.all(files.map((file) => compressImageFile(file)));
+    const newImages = prepared.map((file) => ({ id: uid(), url: URL.createObjectURL(file), name: file.name, file }));
     setForm((f) => ({ ...f, images: [...f.images, ...newImages] }));
     e.target.value = "";
   };
@@ -1075,10 +1077,11 @@ function HomeSliders({ sliders, onCreate, onUpdate, onDelete }) {
     setModal({ mode: "edit", slider: s });
   };
 
-  const handleImage = (e) => {
+  const handleImage = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setForm((f) => ({ ...f, imageFile: file, imagePreview: URL.createObjectURL(file) }));
+    const compressed = await compressImageFile(file);
+    setForm((f) => ({ ...f, imageFile: compressed, imagePreview: URL.createObjectURL(compressed) }));
     e.target.value = "";
   };
 
@@ -1256,10 +1259,11 @@ function CategorySlides({ slides, onCreate, onUpdate, onDelete }) {
     setModal({ mode: "edit", slide: s });
   };
 
-  const handleImage = (e) => {
+  const handleImage = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setForm((f) => ({ ...f, imageFile: file, imagePreview: URL.createObjectURL(file) }));
+    const compressed = await compressImageFile(file);
+    setForm((f) => ({ ...f, imageFile: compressed, imagePreview: URL.createObjectURL(compressed) }));
     e.target.value = "";
   };
 
@@ -2125,10 +2129,11 @@ function Articles({ articles, onCreate, onUpdate, onDelete }) {
     setModal({ mode: "edit", article: a });
   };
 
-  const handleCoverUpload = (e) => {
+  const handleCoverUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setForm((f) => ({ ...f, coverImage: { url: URL.createObjectURL(file), name: file.name, file } }));
+    const compressed = await compressImageFile(file);
+    setForm((f) => ({ ...f, coverImage: { url: URL.createObjectURL(compressed), name: compressed.name, file: compressed } }));
     e.target.value = "";
   };
 

@@ -76,7 +76,7 @@ function InvoiceView({ order, onBack }) {
             {items.map((item, i) => (
               <div className="InvoiceItem" key={i}>
                 {item.image ? (
-                  <img className="InvoiceItemImg" src={item.image} alt={item.name} />
+                  <img className="InvoiceItemImg" src={item.image} alt={item.name} loading="lazy" decoding="async" />
                 ) : (
                   <div className="InvoiceItemImg InvoiceItemImgEmpty"></div>
                 )}

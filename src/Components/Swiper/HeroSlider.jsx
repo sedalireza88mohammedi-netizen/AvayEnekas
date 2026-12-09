@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { fetchHomeSliders } from '../../api.js';
+import { optimizedImageUrl } from '../../utils/optimizedImages';
 import "./HeroSlider.css"
 
 const FALLBACK_SLIDES = [
@@ -40,7 +41,7 @@ export default function HeroSlider() {
           setSlidesData(remote.map((s) => ({
             id: s.id,
             title: s.title,
-            image: s.image,
+            image: optimizedImageUrl(s.image),
             link: s.link || undefined,
           })));
         }

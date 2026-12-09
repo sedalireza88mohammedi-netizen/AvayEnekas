@@ -22,7 +22,7 @@ export default function ContactUs() {
             <h2 className="Time">تمام روز های هفته به جز جمعه از ساعت 10 صیح تا 12 شب</h2>
           </div>
           <div className="ChildConatct">
-            <h1 className="IconContactItta"><img src="Images/Itta-Icon.jpg" alt="ایتای ما" /></h1>
+            <h1 className="IconContactItta"><img src="Images/Itta-Icon.jpg" loading="lazy" decoding="async" alt="ایتای ما" /></h1>
             <h2><a title='نشانی ایتا ما' href="https://eitaa.com/enekas_ava" target='_blank' rel='noopener noreferrer'>enekas-ava</a></h2>
           </div>
           <div className="AddressContact">
@@ -31,7 +31,7 @@ export default function ContactUs() {
           </div>
         </div>
            <div className="footer-mapContact" onClick={() => window.open(neshanUrl, "_blank", "noopener,noreferrer")}>
-                        <img title="موقعیت مکانی فروشگاه آوای" src="Images/Map-Image.jpg" alt="لوکیشن فروشگاه آوای انعکاس" className="map-image" />
+                        <img title="موقعیت مکانی فروشگاه آوای" src="Images/Map-Image.jpg" loading="lazy" decoding="async" alt="لوکیشن فروشگاه آوای انعکاس" className="map-image" />
                     </div>
       </div>
     </>
