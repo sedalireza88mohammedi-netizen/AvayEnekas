@@ -463,6 +463,20 @@ export async function checkoutCart(payload) {
   return request("/cart/checkout", { method: "POST", guest: true, body: payload });
 }
 
+/** اعمال کد تخفیفِ ساخته‌شده در پنل ادمین روی سبد خرید */
+export async function applyCartCoupon(code) {
+  return request("/cart/coupon", {
+    method: "POST",
+    guest: true,
+    body: { code: String(code || "").trim() },
+  });
+}
+
+/** حذف کد تخفیف از سبد خرید */
+export async function removeCartCoupon() {
+  return request("/cart/coupon", { method: "DELETE", guest: true });
+}
+
 /* ------------------------------ messages (پیامک از ادمین) ------------------------------ */
 
 export async function getMyMessages() {

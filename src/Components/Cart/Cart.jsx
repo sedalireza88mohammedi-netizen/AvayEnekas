@@ -1,8 +1,14 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { Minus, Plus, Trash2, ShoppingCart, ShoppingBag, Loader2, X, LogIn, UserCheck } from 'lucide-react';
+import {
+  Minus, Plus, Trash2, ShoppingCart, ShoppingBag, Loader2, X, LogIn, UserCheck,
+  Ticket, Truck, BadgePercent,
+} from 'lucide-react';
 import "./Cart.css";
-import { getCart, updateCartItem, removeCartItem, checkoutCart, getProfile, getAddresses } from '../../api';
+import {
+  getCart, updateCartItem, removeCartItem, checkoutCart, getProfile, getAddresses,
+  fetchProduct, applyCartCoupon, removeCartCoupon,
+} from '../../api';
 import { useCartStore } from '../../cartStore';
 import { usePageMeta } from '../../useSeo';
 import SafeImg from '../../SafeImg';
@@ -13,7 +19,9 @@ const toPersianDigits = (num) =>
   (num || 0).toString().replace(/\d/g, (x) => '۰۱۲۳۴۵۶۷۸۹'[x]);
 
 const formatPrice = (price) =>
-  (price || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  (Number(price) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+const toman = (value) => `${toPersianDigits(formatPrice(value))} تومان`;
 
 export default function Cart() {
   const [cart, setCart] = useState(null);
@@ -27,15 +35,48 @@ export default function Cart() {
   const [profile, setProfile] = useState({});
   const [addresses, setAddresses] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState('');
+
+  // کد تخفیف
+  const [couponInput, setCouponInput] = useState('');
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponError, setCouponError] = useState('');
+  const [couponMessage, setCouponMessage] = useState('');
+
+  // قیمت اصلی محصولات (برای نمایش تخفیف هر کالا در سبد)
+  const [productInfo, setProductInfo] = useState({});
+  const productInfoRef = useRef({});
+
   const logged = isLoggedIn();
   const { refreshCart } = useCartStore();
 
   usePageMeta({ title: 'سبد خرید | آوای انعکاس' });
 
+  // بک‌اند سبد خرید قیمت قبلی را برنمی‌گرداند؛ برای نمایش «تخفیف»
+  // اطلاعات هر محصول را یک بار می‌گیریم و کش می‌کنیم.
+  const enrichProducts = useCallback((data) => {
+    const ids = [
+      ...new Set(((data && data.items) || []).map((item) => Number(item.product_id)).filter(Boolean)),
+    ];
+    const missing = ids.filter((id) => !productInfoRef.current[id]);
+    if (!missing.length) return;
+    Promise.all(missing.map((id) => fetchProduct(id).catch(() => null))).then((rows) => {
+      const next = { ...productInfoRef.current };
+      rows.forEach((p) => {
+        if (p) next[Number(p.id)] = p;
+      });
+      productInfoRef.current = next;
+      setProductInfo(next);
+    });
+  }, []);
+
   useEffect(() => {
     let active = true;
     getCart()
-      .then((data) => active && setCart(data))
+      .then((data) => {
+        if (!active) return;
+        setCart(data);
+        enrichProducts(data);
+      })
       .catch(() => active && setCart({ total_items: 0, total_price: 0, items: [] }))
       .finally(() => active && setLoading(false));
     refreshCart();
@@ -61,12 +102,13 @@ export default function Cart() {
       });
     }
     return () => { active = false; };
-  }, [refreshCart, logged]);
+  }, [refreshCart, logged, enrichProducts]);
 
   const refresh = async () => {
     try {
       const data = await getCart();
       setCart(data);
+      enrichProducts(data);
     } catch {
       setCart({ total_items: 0, total_price: 0, items: [] });
     }
@@ -79,8 +121,10 @@ export default function Cart() {
     setBusy(true);
     try {
       const data = await updateCartItem(item.product_id, quantity);
-      if (data) setCart(data);
-      else await refresh();
+      if (data) {
+        setCart(data);
+        enrichProducts(data);
+      } else await refresh();
     } catch {
       await refresh();
     } finally {
@@ -92,8 +136,10 @@ export default function Cart() {
     setBusy(true);
     try {
       const data = await removeCartItem(item.product_id);
-      if (data) setCart(data);
-      else await refresh();
+      if (data) {
+        setCart(data);
+        enrichProducts(data);
+      } else await refresh();
     } catch {
       await refresh();
     } finally {
@@ -139,15 +185,69 @@ export default function Cart() {
         address: form.address.trim(),
         email: form.email.trim(),
         location: form.location.trim(),
+        coupon_code: (cart && cart.coupon && cart.coupon.code) || '',
       });
       setOrder(result);
       setCheckoutOpen(false);
       setForm({ customer: '', phone: '', address: '', email: '', location: '' });
+      setCouponInput('');
+      setCouponMessage('');
+      setCouponError('');
       await refresh();
     } catch (err) {
-      setError('ثبت سفارش ناموفق بود؛ دوباره تلاش کنید.');
+      setError(
+        (err && err.message) || 'ثبت سفارش ناموفق بود؛ دوباره تلاش کنید.'
+      );
     } finally {
       setBusy(false);
+    }
+  };
+
+  const applyCoupon = async (event) => {
+    if (event) event.preventDefault();
+    const code = toEnglishDigits(couponInput.trim()).toUpperCase();
+    if (!code) {
+      setCouponError('کد تخفیف را وارد کنید.');
+      setCouponMessage('');
+      return;
+    }
+    setCouponBusy(true);
+    setCouponError('');
+    setCouponMessage('');
+    try {
+      const data = await applyCartCoupon(code);
+      if (data && data.items) {
+        setCart(data);
+        enrichProducts(data);
+      } else {
+        await refresh();
+      }
+      setCouponInput('');
+      setCouponMessage(`کد تخفیف «${code}» اعمال شد.`);
+    } catch (err) {
+      setCouponError((err && err.message) || 'کد تخفیف اعمال نشد؛ دوباره تلاش کنید.');
+    } finally {
+      setCouponBusy(false);
+    }
+  };
+
+  const clearCoupon = async () => {
+    setCouponBusy(true);
+    setCouponError('');
+    setCouponMessage('');
+    try {
+      const data = await removeCartCoupon();
+      if (data && data.items) {
+        setCart(data);
+        enrichProducts(data);
+      } else {
+        await refresh();
+      }
+      setCouponMessage('کد تخفیف از سبد خرید حذف شد.');
+    } catch {
+      setCouponError('حذف کد تخفیف انجام نشد؛ دوباره تلاش کنید.');
+    } finally {
+      setCouponBusy(false);
     }
   };
 
@@ -160,9 +260,37 @@ export default function Cart() {
   }
 
   const items = (cart && cart.items) || [];
-  const totalPrice = cart && cart.total_price ? cart.total_price : 0;
-  const totalItems = cart && cart.total_items ? cart.total_items : 0;
-  const totalDiscount = cart && cart.total_discount ? cart.total_discount : 0;
+
+  // قیمت واحد، قیمت قبل از تخفیف و سود هر ردیف
+  const pricedItems = items.map((item) => {
+    const info = productInfo[Number(item.product_id)];
+    const unit = Number(item.price) || 0;
+    const oldUnit = Number(info && info.oldPrice) || 0;
+    const quantity = Number(item.quantity) || 0;
+    const hasDiscount = oldUnit > unit;
+    return {
+      ...item,
+      unitPrice: unit,
+      oldUnitPrice: hasDiscount ? oldUnit : 0,
+      lineSaving: hasDiscount ? (oldUnit - unit) * quantity : 0,
+    };
+  });
+
+  const totalItems = Number(cart && cart.total_items) || 0;
+  const subtotal = Number(cart && (cart.subtotal ?? cart.total_price)) || 0;
+  const coupon = (cart && cart.coupon) || null;
+  const couponDiscount =
+    Number((coupon && coupon.discount_amount) ?? (cart && cart.discount_amount)) || 0;
+  const shippingCost = Number(cart && cart.shipping_cost) || 0;
+  const freeShippingThreshold = Number(cart && cart.free_shipping_threshold) || 0;
+  const finalPrice =
+    cart && cart.final_price != null
+      ? Number(cart.final_price) || 0
+      : Math.max(0, subtotal - couponDiscount + shippingCost);
+  const productSavings = pricedItems.reduce((sum, item) => sum + item.lineSaving, 0);
+  const totalSaved = productSavings + couponDiscount;
+  const remainingForFreeShipping =
+    shippingCost > 0 && freeShippingThreshold > subtotal ? freeShippingThreshold - subtotal : 0;
 
   return (
     <div className="cart-page">
@@ -198,7 +326,7 @@ export default function Cart() {
       {!order && items.length > 0 && (
         <div className="cart-layout">
           <div className="cart-items">
-            {items.map((item) => (
+            {pricedItems.map((item) => (
               <div key={item.product_id} className="cart-item">
                 <Link to={`/Product/${item.product_id}`} className="cart-item-img">
                   <SafeImg src={item.image} alt={item.name} width="90" height="90" />
@@ -207,13 +335,23 @@ export default function Cart() {
                   <Link to={`/Product/${item.product_id}`} className="cart-item-name">
                     {item.name}
                   </Link>
+                  {item.sku && (
+                    <span className="cart-item-sku">کد کالا: {toPersianDigits(item.sku)}</span>
+                  )}
                   <span className="cart-item-unit">
-                    {toPersianDigits(formatPrice(item.price))} تومان
-                    {item.oldPrice > item.price && item.discount > 0 && (
-                      <s className="cart-item-old">{toPersianDigits(formatPrice(item.oldPrice))} تومان</s>
+                    {toman(item.unitPrice)} × {toPersianDigits(item.quantity)}
+                    {item.oldUnitPrice > 0 && (
+                      <s className="cart-item-old">{toman(item.oldUnitPrice)}</s>
                     )}
                   </span>
-                  {item.stock <= 0 && <span className="cart-item-nostock">ناموجود</span>}
+                  {item.lineSaving > 0 && (
+                    <span className="cart-item-save">
+                      تخفیف این کالا: {toman(item.lineSaving)}
+                    </span>
+                  )}
+                  {item.stock != null && item.stock <= 0 && (
+                    <span className="cart-item-nostock">ناموجود</span>
+                  )}
                 </div>
                 <div className="cart-item-qty">
                   <button
@@ -226,14 +364,14 @@ export default function Cart() {
                   <span>{toPersianDigits(item.quantity)}</span>
                   <button
                     onClick={() => changeQty(item, item.quantity + 1)}
-                    disabled={busy || item.quantity >= item.stock}
+                    disabled={busy || (item.stock != null && item.quantity >= item.stock)}
                     aria-label="افزایش تعداد"
                   >
                     <Plus size={15} />
                   </button>
                 </div>
                 <span className="cart-item-subtotal">
-                  {toPersianDigits(formatPrice(item.subtotal))} تومان
+                  {toman(item.subtotal)}
                 </span>
                 <button
                   className="cart-item-remove"
@@ -249,20 +387,84 @@ export default function Cart() {
 
           <div className="cart-summary">
             <h3>خلاصه سفارش</h3>
+
+            <div className="cart-coupon">
+              <div className="cart-coupon-title">
+                <Ticket size={15} /> کد تخفیف
+              </div>
+              {coupon ? (
+                <div className="cart-coupon-applied">
+                  <span className="cart-coupon-code">
+                    <BadgePercent size={14} /> {coupon.code}
+                  </span>
+                  <button type="button" onClick={clearCoupon} disabled={couponBusy}>
+                    {couponBusy ? '...' : 'حذف'}
+                  </button>
+                </div>
+              ) : (
+                <form className="cart-coupon-form" onSubmit={applyCoupon}>
+                  <input
+                    value={couponInput}
+                    onChange={(e) => {
+                      setCouponInput(e.target.value);
+                      setCouponError('');
+                    }}
+                    placeholder="کد تخفیف را وارد کنید"
+                    dir="ltr"
+                    autoComplete="off"
+                    disabled={couponBusy}
+                  />
+                  <button type="submit" disabled={couponBusy || !couponInput.trim()}>
+                    {couponBusy ? <Loader2 size={15} className="cart-spin" /> : 'اعمال'}
+                  </button>
+                </form>
+              )}
+              {couponError && <p className="cart-coupon-error">{couponError}</p>}
+              {!couponError && couponMessage && (
+                <p className="cart-coupon-ok">{couponMessage}</p>
+              )}
+            </div>
+
             <div className="cart-summary-row">
               <span>تعداد کالا</span>
               <span>{toPersianDigits(totalItems)}</span>
             </div>
             <div className="cart-summary-row">
-              <span>جمع قیمت</span>
-              <span>{toPersianDigits(formatPrice(totalPrice))} تومان</span>
+              <span>جمع کالاها</span>
+              <span>{toman(subtotal)}</span>
             </div>
-            {totalDiscount > 0 && (
+            {productSavings > 0 && (
               <div className="cart-summary-row cart-summary-discount">
-                <span>مجموع تخفیف‌ها</span>
-                <span>{toPersianDigits(formatPrice(totalDiscount))} تومان</span>
+                <span>تخفیف محصولات</span>
+                <span>{toman(productSavings)}</span>
               </div>
             )}
+            {couponDiscount > 0 && (
+              <div className="cart-summary-row cart-summary-discount">
+                <span>کد تخفیف {coupon && coupon.code ? `(${coupon.code})` : ''}</span>
+                <span>{toman(couponDiscount)}</span>
+              </div>
+            )}
+            <div className="cart-summary-row">
+              <span className="cart-summary-ship-label">
+                <Truck size={14} /> هزینه ارسال
+              </span>
+              <span>{shippingCost > 0 ? toman(shippingCost) : 'رایگان'}</span>
+            </div>
+            {remainingForFreeShipping > 0 && (
+              <p className="cart-free-ship-note">
+                با {toman(remainingForFreeShipping)} خرید بیشتر، ارسال رایگان می‌شود.
+              </p>
+            )}
+            {totalSaved > 0 && (
+              <div className="cart-saved">
+                سود شما از این خرید: {toman(totalSaved)}
+              </div>
+            )}
+            <div className="cart-summary-row cart-summary-final">
+              <span>مبلغ قابل پرداخت</span>
+              <span>{toman(finalPrice)}</span>
+            </div>
             <button
               className="cart-checkout-btn"
               onClick={openCheckout}
@@ -296,6 +498,26 @@ export default function Cart() {
               <X size={18} />
             </button>
             <h3>اطلاعات سفارش</h3>
+
+            <div className="cart-modal-review">
+              <div><span>تعداد کالا</span><span>{toPersianDigits(totalItems)}</span></div>
+              <div><span>جمع کالاها</span><span>{toman(subtotal)}</span></div>
+              {couponDiscount > 0 && (
+                <div className="cart-modal-review-discount">
+                  <span>کد تخفیف {coupon && coupon.code ? `(${coupon.code})` : ''}</span>
+                  <span>{toman(couponDiscount)}</span>
+                </div>
+              )}
+              <div>
+                <span>هزینه ارسال</span>
+                <span>{shippingCost > 0 ? toman(shippingCost) : 'رایگان'}</span>
+              </div>
+              <div className="cart-modal-review-final">
+                <span>مبلغ قابل پرداخت</span>
+                <span>{toman(finalPrice)}</span>
+              </div>
+            </div>
+
             <form onSubmit={submitCheckout} className="cart-modal-form">
               <input
                 placeholder="نام و نام خانوادگی *"
@@ -321,7 +543,7 @@ export default function Cart() {
                   <option value="">انتخاب از آدرس‌های ذخیره‌شده...</option>
                   {addresses.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.is_default ? 'پیشفرض — ' : ''}{a.title ? a.title + ' — ' : ''}{a.address}
+                      {a.is_default ? 'پیش‌فرض — ' : ''}{a.title ? a.title + ' — ' : ''}{a.address}
                     </option>
                   ))}
                 </select>

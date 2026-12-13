@@ -247,6 +247,18 @@
   cursor: not-allowed;
 }
 
+.pd-add-btn.pd-incart {
+  background: #e9f6ef;
+  color: #0f7b4a;
+  border: 1px solid #b7e2ca;
+  text-decoration: none;
+}
+
+.pd-add-btn.pd-incart:hover:not(:disabled) {
+  background: #ddf0e6;
+  color: #0b5f3a;
+}
+
 .pd-spin {
   animation: pd-spin 0.8s linear infinite;
 }

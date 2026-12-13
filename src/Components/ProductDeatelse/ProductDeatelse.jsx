@@ -19,7 +19,7 @@ const formatPrice = (price) =>
 export default function ProductDeatelse() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { addToCart } = useCartStore();
+  const { addToCart, inCart } = useCartStore();
 
   const [product, setProduct] = useState(null);
   const [related, setRelated] = useState([]);
@@ -29,7 +29,6 @@ export default function ProductDeatelse() {
   const [activeImage, setActiveImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [adding, setAdding] = useState(false);
-  const [added, setAdded] = useState(false);
 
   const [reviews, setReviews] = useState([]);
   const [reviewsCount, setReviewsCount] = useState(0);
@@ -57,7 +56,6 @@ export default function ProductDeatelse() {
     setNotFound(false);
     setProduct(null);
     setQuantity(1);
-    setAdded(false);
 
     fetchProduct(id)
       .then((p) => {
@@ -125,11 +123,8 @@ export default function ProductDeatelse() {
   const handleAddToCart = async () => {
     if (!product || product.stock <= 0 || adding) return;
     setAdding(true);
-    setAdded(false);
     try {
       await addToCart(product, quantity);
-      setAdded(true);
-      setTimeout(() => setAdded(false), 2500);
     } catch {
       /* در صورت قطعی سرور، خطا نادیده گرفته می‌شود */
     } finally {
@@ -160,6 +155,7 @@ export default function ProductDeatelse() {
 
   const gallery = product.images && product.images.length > 0 ? product.images : [{ url: product.image, name: '' }];
   const outOfStock = !product.stock || product.stock <= 0;
+  const alreadyInCart = inCart(product.id);
 
   return (
     <div className="pd-page">
@@ -230,22 +226,26 @@ export default function ProductDeatelse() {
           </div>
 
           <div className="pd-actions">
-            <div className="pd-qty">
-              <button onClick={decrease} disabled={quantity <= 1} aria-label="کاهش تعداد"><Minus size={16} /></button>
-              <span>{toPersianDigits(quantity)}</span>
-              <button onClick={increase} disabled={outOfStock || quantity >= product.stock} aria-label="افزایش تعداد"><Plus size={16} /></button>
-            </div>
-            <button className="pd-add-btn" onClick={handleAddToCart} disabled={outOfStock || adding}>
-              {adding ? <Loader2 size={18} className="pd-spin" /> : added ? <CheckCircle2 size={18} /> : <ShoppingCart size={18} />}
-              {added ? 'به سبد اضافه شد' : adding ? 'در حال افزودن...' : outOfStock ? 'ناموجود' : 'افزودن به سبد خرید'}
-            </button>
+            {!alreadyInCart && (
+              <div className="pd-qty">
+                <button onClick={decrease} disabled={quantity <= 1} aria-label="کاهش تعداد"><Minus size={16} /></button>
+                <span>{toPersianDigits(quantity)}</span>
+                <button onClick={increase} disabled={outOfStock || quantity >= product.stock} aria-label="افزایش تعداد"><Plus size={16} /></button>
+              </div>
+            )}
+            {alreadyInCart ? (
+              <Link to="/Cart" className="pd-add-btn pd-incart" title="مشاهده سبد خرید">
+                <CheckCircle2 size={18} />
+                این محصول در سبد خرید شماست
+                <ChevronLeft size={16} />
+              </Link>
+            ) : (
+              <button className="pd-add-btn" onClick={handleAddToCart} disabled={outOfStock || adding}>
+                {adding ? <Loader2 size={18} className="pd-spin" /> : <ShoppingCart size={18} />}
+                {adding ? 'در حال افزودن...' : outOfStock ? 'ناموجود' : 'افزودن به سبد خرید'}
+              </button>
+            )}
           </div>
-
-          {added && (
-            <div className="pd-added">
-              <Link to="/Cart">مشاهده سبد خرید</Link>
-            </div>
-          )}
 
           <dl className="pd-meta">
             <div><dt>کد کالا</dt><dd>{product.sku}</dd></div>
