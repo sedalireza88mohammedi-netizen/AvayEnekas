@@ -742,6 +742,82 @@ body {
     font-size: 1rem;
 }
 
+.InvoiceItemBoxIcon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #9ca3af;
+    font-size: 1.05rem;
+}
+
+.InvoiceTotalBlock {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed #e5e7eb;
+}
+
+.InvoiceDiscountRow strong {
+    color: #0f9d58 !important;
+}
+
+.InvoiceActions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+    padding-top: 12px;
+    border-top: 1px solid #f1f5f9;
+}
+
+.InvoiceReorder {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--brand);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 9px 18px;
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.InvoiceReorder:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.InvoiceReorderOk,
+.InvoiceReorderErr {
+    font-size: 0.78rem;
+    line-height: 1.8;
+}
+
+.InvoiceReorderOk {
+    color: #0f7b4a;
+}
+
+.InvoiceReorderOk a {
+    color: var(--brand);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.InvoiceReorderErr {
+    color: #b91c1c;
+}
+
+.OrderCardDiscount {
+    color: #0f9d58;
+    font-weight: 600;
+}
+
 /* ????????????? */
 .InterestedList {
     display: flex;

@@ -33,6 +33,14 @@ function formatJalali(iso) {
   }
 }
 
+/** تاریخ سفارش در بک‌اند گاهی شمسی متنی (۱۴۰۴/۰۵/۲۰) و گاهی ISO است. */
+function formatOrderDate(order) {
+  if (!order) return "—";
+  const raw = String(order.date || "").trim();
+  if (/^[0-9]{4}\/[0-9]{1,2}\/[0-9]{1,2}$/.test(raw)) return toPersianDigits(raw);
+  return formatJalali(order.created_at || raw) || toPersianDigits(raw) || "—";
+}
+
 function EmptyState({ message }) {
   return (
     <h2 className="Nothing">
@@ -42,7 +50,46 @@ function EmptyState({ message }) {
 }
 
 function InvoiceView({ order, onBack }) {
-  const items = Array.isArray(order.line_items) ? order.line_items : []
+  const { addToCart } = useCartStore()
+  const [reorderBusy, setReorderBusy] = useState(false)
+  const [reorderNote, setReorderNote] = useState("")
+
+  const items = Array.isArray(order.order_items)
+    ? order.order_items
+    : Array.isArray(order.line_items)
+      ? order.line_items
+      : []
+
+  const rawTotal =
+    Number(order.raw_total) || items.reduce((sum, it) => sum + (Number(it.subtotal) || 0), 0)
+  const discount = Number(order.discount_amount) || 0
+  const shipping = Number(order.shipping_cost) || 0
+  const total =
+    order.total != null ? Number(order.total) || 0 : Math.max(0, rawTotal + shipping - discount)
+
+  const handleReorder = async () => {
+    const rows = items.filter((it) => it.product && (Number(it.quantity) || 0) > 0)
+    if (!rows.length) {
+      setReorderNote("برای این سفارش امکان خرید مجدد وجود ندارد.")
+      return
+    }
+    setReorderBusy(true)
+    setReorderNote("")
+    try {
+      for (const it of rows) {
+        await addToCart(
+          { id: it.product, price: Number(it.price) || 0, title: it.product_name || "", image: "" },
+          Number(it.quantity) || 1
+        )
+      }
+      setReorderNote("success")
+    } catch {
+      setReorderNote("افزودن کالاها به سبد انجام نشد؛ دوباره تلاش کنید.")
+    } finally {
+      setReorderBusy(false)
+    }
+  }
+
   return (
     <div className="InvoiceView">
       <div className="InvoiceTop">
@@ -56,9 +103,15 @@ function InvoiceView({ order, onBack }) {
       <div className="InvoiceBlock">
         <h4 className="InvoiceBlockTitle">خلاصه سفارش</h4>
         <div className="InvoiceRow"><span>کد پیگیری</span><strong>{order.id}</strong></div>
-        <div className="InvoiceRow"><span>تاریخ ثبت</span><strong>{formatJalali(order.date)}</strong></div>
+        <div className="InvoiceRow"><span>تاریخ ثبت</span><strong>{formatOrderDate(order)}</strong></div>
         <div className="InvoiceRow"><span>وضعیت</span><strong className="InvoiceStatus">{order.status || "—"}</strong></div>
         <div className="InvoiceRow"><span>نحوه پرداخت</span><strong>{order.payment || "—"}</strong></div>
+        {order.tracking_code ? (
+          <div className="InvoiceRow"><span>کد رهگیری مرسوله</span><strong dir="ltr">{order.tracking_code}</strong></div>
+        ) : null}
+        {order.shipping_method ? (
+          <div className="InvoiceRow"><span>روش ارسال</span><strong>{order.shipping_method}</strong></div>
+        ) : null}
       </div>
 
       <div className="InvoiceBlock">
@@ -73,30 +126,72 @@ function InvoiceView({ order, onBack }) {
         <div className="InvoiceBlock">
           <h4 className="InvoiceBlockTitle">اقلام سفارش ({toPersianDigits(items.length)} ردیف)</h4>
           <div className="InvoiceItems">
-            {items.map((item, i) => (
-              <div className="InvoiceItem" key={i}>
-                {item.image ? (
-                  <img className="InvoiceItemImg" src={item.image} alt={item.name} loading="lazy" decoding="async" />
-                ) : (
-                  <div className="InvoiceItemImg InvoiceItemImgEmpty"></div>
-                )}
-                <div className="InvoiceItemInfo">
-                  {item.product_id ? (
-                    <Link to={`/Product/${item.product_id}`} className="InvoiceItemName">{item.name}</Link>
+            {items.map((item, i) => {
+              const name = item.product_name || item.name || "کالا";
+              return (
+                <div className="InvoiceItem" key={item.id ?? i}>
+                  {item.image ? (
+                    <img className="InvoiceItemImg" src={item.image} alt={name} loading="lazy" decoding="async" />
                   ) : (
-                    <span className="InvoiceItemName">{item.name}</span>
+                    <span className="InvoiceItemImg InvoiceItemImgEmpty InvoiceItemBoxIcon">
+                      <FontAwesomeIcon icon={faBox} />
+                    </span>
                   )}
-                  <span className="InvoiceItemMeta">
-                    {toPersianDigits(item.quantity)} × {toPersianDigits(formatPrice(item.price))} تومان
-                  </span>
+                  <div className="InvoiceItemInfo">
+                    {item.product ? (
+                      <Link to={`/Product/${item.product}`} className="InvoiceItemName">{name}</Link>
+                    ) : (
+                      <span className="InvoiceItemName">{name}</span>
+                    )}
+                    <span className="InvoiceItemMeta">
+                      {toPersianDigits(item.quantity)} × {toPersianDigits(formatPrice(item.price))} تومان
+                      {item.variant_title ? ` — ${item.variant_title}` : ""}
+                    </span>
+                  </div>
+                  <strong className="InvoiceItemTotal">{toPersianDigits(formatPrice(item.subtotal))} تومان</strong>
                 </div>
-                <strong className="InvoiceItemTotal">{toPersianDigits(formatPrice(item.subtotal))} تومان</strong>
-              </div>
-            ))}
+              );
+            })}
           </div>
-          <div className="InvoiceTotalRow">
-            <span>جمع کل سفارش</span>
-            <strong>{toPersianDigits(formatPrice(order.total || 0))} تومان</strong>
+
+          <div className="InvoiceTotalBlock">
+            <div className="InvoiceRow">
+              <span>جمع کالاها</span>
+              <strong>{toPersianDigits(formatPrice(rawTotal))} تومان</strong>
+            </div>
+            {discount > 0 && (
+              <div className="InvoiceRow InvoiceDiscountRow">
+                <span>تخفیف{order.coupon_code ? ` (${order.coupon_code})` : ""}</span>
+                <strong>− {toPersianDigits(formatPrice(discount))} تومان</strong>
+              </div>
+            )}
+            <div className="InvoiceRow">
+              <span>هزینه ارسال</span>
+              <strong>{shipping > 0 ? `${toPersianDigits(formatPrice(shipping))} تومان` : "رایگان"}</strong>
+            </div>
+            <div className="InvoiceTotalRow">
+              <span>مبلغ قابل پرداخت</span>
+              <strong>{toPersianDigits(formatPrice(total))} تومان</strong>
+            </div>
+          </div>
+
+          <div className="InvoiceActions">
+            <button
+              type="button"
+              className="InvoiceReorder"
+              onClick={handleReorder}
+              disabled={reorderBusy}
+            >
+              <FontAwesomeIcon icon={faRotateRight} spin={reorderBusy} />
+              {reorderBusy ? "در حال افزودن..." : "خرید مجدد"}
+            </button>
+            {reorderNote === "success" ? (
+              <span className="InvoiceReorderOk">
+                کالاها به سبد اضافه شد. <Link to="/Cart">مشاهده سبد خرید</Link>
+              </span>
+            ) : reorderNote ? (
+              <span className="InvoiceReorderErr">{reorderNote}</span>
+            ) : null}
           </div>
         </div>
       ) : (
@@ -471,11 +566,16 @@ function Profile() {
                       <div key={order.id} className="OrderCard">
                         <div className="OrderCardHead">
                           <strong>کد پیگیری: {order.id}</strong>
-                          <span className="OrderCardDate">{order.date || ""}</span>
+                          <span className="OrderCardDate">{formatOrderDate(order)}</span>
                         </div>
                         <div className="OrderCardRows">
                           <span>تعداد اقلام: {toPersianDigits(order.items || 0)}</span>
                           <span>مبلغ: {toPersianDigits(formatPrice(order.total))} تومان</span>
+                          {Number(order.discount_amount) > 0 && (
+                            <span className="OrderCardDiscount">
+                              تخفیف: {toPersianDigits(formatPrice(order.discount_amount))} تومان
+                            </span>
+                          )}
                           <span className={order.status === "لغو شده" ? "OrderBadgeBad" : "OrderBadge"}>{order.status}</span>
                         </div>
                         <span className="OrderCardPayment">پرداخت: {order.payment || "—"}</span>

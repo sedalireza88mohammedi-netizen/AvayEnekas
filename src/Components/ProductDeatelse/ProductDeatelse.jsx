@@ -223,6 +223,11 @@ export default function ProductDeatelse() {
             <div className="pd-price">
               {toPersianDigits(formatPrice(product.price))} <span>تومان</span>
             </div>
+            {product.oldPrice > product.price && (
+              <div className="pd-saving">
+                سود شما: {toPersianDigits(formatPrice(product.oldPrice - product.price))} تومان
+              </div>
+            )}
           </div>
 
           <div className="pd-actions">

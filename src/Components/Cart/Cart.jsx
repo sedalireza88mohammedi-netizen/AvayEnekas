@@ -307,6 +307,34 @@ export default function Cart() {
             کد پیگیری: <strong>{order.id}</strong>
           </p>
           <p className="cart-order-status">وضعیت: {order.status}</p>
+
+          <div className="cart-receipt">
+            <div>
+              <span>تعداد کالا</span>
+              <span>{toPersianDigits(order.items ?? 0)}</span>
+            </div>
+            {Number(order.raw_total) > 0 && (
+              <div>
+                <span>جمع کالاها</span>
+                <span>{toman(order.raw_total)}</span>
+              </div>
+            )}
+            {Number(order.discount_amount) > 0 && (
+              <div className="cart-receipt-discount">
+                <span>تخفیف{order.coupon_code ? ` (${order.coupon_code})` : ""}</span>
+                <span>− {toman(order.discount_amount)}</span>
+              </div>
+            )}
+            <div>
+              <span>هزینه ارسال</span>
+              <span>{Number(order.shipping_cost) > 0 ? toman(order.shipping_cost) : "رایگان"}</span>
+            </div>
+            <div className="cart-receipt-final">
+              <span>مبلغ پرداختی</span>
+              <span>{toman(order.total)}</span>
+            </div>
+          </div>
+
           <div className="cart-order-actions">
             <Link to="/" className="cart-btn-primary">بازگشت به فروشگاه</Link>
             <button className="cart-btn-ghost" onClick={() => setOrder(null)}>بستن</button>
