@@ -3,14 +3,16 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import "./profile.css"
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { library } from '@fortawesome/fontawesome-svg-core';
-import { faBell, faExclamation, faHeart, faLocationDot, faPlus, faShoppingCart, faUser, faChevronDown, faArrowRightFromBracket, faTrash, faStar, faTrashCan, faUserTie, faCheckDouble, faReceipt, faBox, faRotateRight } from '@fortawesome/free-solid-svg-icons';
+import { faBell, faExclamation, faHeart, faLocationDot, faPlus, faShoppingCart, faUser, faChevronDown, faArrowRightFromBracket, faTrash, faStar, faTrashCan, faUserTie, faCheckDouble, faReceipt, faBox, faRotateRight, faPrint } from '@fortawesome/free-solid-svg-icons';
 import { isLoggedIn, clearAuth, getPhone } from "../../auth";
 import {
   getProfile, updateProfile, getMyOrders, getFavorites, removeFavorite,
   getAddresses, addAddress, setDefaultAddress, deleteAddress, getMyMessages,
+  getSiteSettings,
 } from "../../api";
 import SafeImg from "../../SafeImg";
 import { useCartStore } from "../../cartStore";
+import InvoiceStamp from "../Invoice/InvoiceStamp";
 
 library.add(faShoppingCart, faHeart, faBell, faLocationDot, faUser, faExclamation, faChevronDown, faArrowRightFromBracket, faTrash, faStar, faTrashCan, faUserTie, faCheckDouble, faReceipt);
 
@@ -53,6 +55,15 @@ function InvoiceView({ order, onBack }) {
   const { addToCart } = useCartStore()
   const [reorderBusy, setReorderBusy] = useState(false)
   const [reorderNote, setReorderNote] = useState("")
+  const [store, setStore] = useState(null)
+
+  useEffect(() => {
+    let alive = true
+    getSiteSettings().then((data) => {
+      if (alive) setStore(data)
+    })
+    return () => { alive = false }
+  }, [])
 
   const items = Array.isArray(order.order_items)
     ? order.order_items
@@ -66,6 +77,26 @@ function InvoiceView({ order, onBack }) {
   const shipping = Number(order.shipping_cost) || 0
   const total =
     order.total != null ? Number(order.total) || 0 : Math.max(0, rawTotal + shipping - discount)
+
+  const storeTitle = store?.title || "آوای انعکاس"
+  const storePhone = store?.phone_support || "۰۹۰۲۷۷۴۱۶۵۳"
+  const storeEmail = store?.email_support || ""
+  const storeAddress = store?.address || ""
+  const paymentText =
+    typeof order.payment === "string"
+      ? order.payment
+      : order.payment?.status || order.payment?.title || "—"
+
+  const handlePrint = () => {
+    document.body.classList.add("printing-buyer-invoice")
+    const cleanup = () => {
+      document.body.classList.remove("printing-buyer-invoice")
+      window.removeEventListener("afterprint", cleanup)
+    }
+    window.addEventListener("afterprint", cleanup)
+    window.print()
+    window.setTimeout(cleanup, 1500)
+  }
 
   const handleReorder = async () => {
     const rows = items.filter((it) => it.product && (Number(it.quantity) || 0) > 0)
@@ -92,66 +123,110 @@ function InvoiceView({ order, onBack }) {
 
   return (
     <div className="InvoiceView">
-      <div className="InvoiceTop">
+      <div className="InvoiceTop no-print">
         <h3 className="TitleOptions"><FontAwesomeIcon icon={faReceipt} /> فاکتور سفارش {order.id}</h3>
-        <button type="button" className="InvoiceBack" onClick={onBack}>
-          بازگشت به سفارش‌ها
-        </button>
+        <div className="InvoiceTopActions">
+          <button type="button" className="InvoicePrintBtn" onClick={handlePrint}>
+            <FontAwesomeIcon icon={faPrint} /> دانلود PDF / چاپ
+          </button>
+          <button type="button" className="InvoiceBack" onClick={onBack}>
+            بازگشت به سفارش‌ها
+          </button>
+        </div>
       </div>
-      <h6 className="LineOrder"></h6>
+      <h6 className="LineOrder no-print"></h6>
+
+      <div className="InvoiceBrand">
+        <img className="InvoiceLogo" src="/Images/Logo.jpg" alt={storeTitle} loading="lazy" decoding="async" />
+        <div className="InvoiceBrandText">
+          <h2>{storeTitle}</h2>
+          <p className="InvoiceBrandTagline">فروشگاه تخصصی تجهیزات صوتی، تصویری و نورپردازی</p>
+          <p className="InvoiceBrandContact" dir="ltr">
+            {toPersianDigits(storePhone)}
+            {storeEmail ? ` · ${storeEmail}` : ""}
+          </p>
+          {storeAddress ? <p className="InvoiceBrandContact">{storeAddress}</p> : null}
+        </div>
+        <div className="InvoiceMeta">
+          <span className="InvoiceMetaBadge">فاکتور رسمی فروش</span>
+          <p><span>شماره فاکتور</span><b dir="ltr">{order.id}</b></p>
+          <p><span>تاریخ صدور</span><b>{formatOrderDate(order)}</b></p>
+        </div>
+      </div>
+
+      <div className="InvoiceStatusStrip">
+        <div>
+          <span>وضعیت سفارش</span>
+          <strong className={order.status === "لغو شده" ? "InvoiceBadgeBad" : "InvoiceBadgeOk"}>{order.status || "—"}</strong>
+        </div>
+        <div>
+          <span>وضعیت پرداخت</span>
+          <strong>{paymentText}</strong>
+        </div>
+        <div>
+          <span>روش ارسال</span>
+          <strong>{order.shipping_method || "—"}</strong>
+        </div>
+        <div>
+          <span>کد رهگیری مرسوله</span>
+          <strong dir="ltr">{order.tracking_code || "—"}</strong>
+        </div>
+      </div>
 
       <div className="InvoiceBlock">
-        <h4 className="InvoiceBlockTitle">خلاصه سفارش</h4>
-        <div className="InvoiceRow"><span>کد پیگیری</span><strong>{order.id}</strong></div>
-        <div className="InvoiceRow"><span>تاریخ ثبت</span><strong>{formatOrderDate(order)}</strong></div>
-        <div className="InvoiceRow"><span>وضعیت</span><strong className="InvoiceStatus">{order.status || "—"}</strong></div>
-        <div className="InvoiceRow"><span>نحوه پرداخت</span><strong>{order.payment || "—"}</strong></div>
-        {order.tracking_code ? (
-          <div className="InvoiceRow"><span>کد رهگیری مرسوله</span><strong dir="ltr">{order.tracking_code}</strong></div>
+        <h4 className="InvoiceBlockTitle">اطلاعات خریدار</h4>
+        <div className="InvoiceGrid2">
+          <div className="InvoiceRow"><span>نام و نام خانوادگی</span><strong>{order.customer || "—"}</strong></div>
+          <div className="InvoiceRow"><span>شماره تماس</span><strong dir="ltr">{order.phone || "—"}</strong></div>
+          <div className="InvoiceRow"><span>ایمیل</span><strong dir="ltr">{order.email || "—"}</strong></div>
+          <div className="InvoiceRow"><span>نحوه پرداخت</span><strong>{paymentText}</strong></div>
+        </div>
+        {order.address ? (
+          <div className="InvoiceRow InvoiceRowBlock"><span>نشانی تحویل</span><strong>{order.address}</strong></div>
         ) : null}
-        {order.shipping_method ? (
-          <div className="InvoiceRow"><span>روش ارسال</span><strong>{order.shipping_method}</strong></div>
+        {order.customer_notes ? (
+          <div className="InvoiceRow InvoiceRowBlock"><span>توضیحات خریدار</span><strong>{order.customer_notes}</strong></div>
         ) : null}
-      </div>
-
-      <div className="InvoiceBlock">
-        <h4 className="InvoiceBlockTitle">اطلاعات گیرنده</h4>
-        {order.customer ? <div className="InvoiceRow"><span>نام و نام خانوادگی</span><strong>{order.customer}</strong></div> : null}
-        {order.phone ? <div className="InvoiceRow"><span>شماره تماس</span><strong dir="ltr">{order.phone}</strong></div> : null}
-        {order.email ? <div className="InvoiceRow"><span>ایمیل</span><strong dir="ltr">{order.email}</strong></div> : null}
-        {order.address ? <div className="InvoiceRow"><span>آدرس</span><strong>{order.address}</strong></div> : null}
       </div>
 
       {items.length > 0 ? (
         <div className="InvoiceBlock">
           <h4 className="InvoiceBlockTitle">اقلام سفارش ({toPersianDigits(items.length)} ردیف)</h4>
-          <div className="InvoiceItems">
-            {items.map((item, i) => {
-              const name = item.product_name || item.name || "کالا";
-              return (
-                <div className="InvoiceItem" key={item.id ?? i}>
-                  {item.image ? (
-                    <img className="InvoiceItemImg" src={item.image} alt={name} loading="lazy" decoding="async" />
-                  ) : (
-                    <span className="InvoiceItemImg InvoiceItemImgEmpty InvoiceItemBoxIcon">
-                      <FontAwesomeIcon icon={faBox} />
-                    </span>
-                  )}
-                  <div className="InvoiceItemInfo">
-                    {item.product ? (
-                      <Link to={`/Product/${item.product}`} className="InvoiceItemName">{name}</Link>
-                    ) : (
-                      <span className="InvoiceItemName">{name}</span>
-                    )}
-                    <span className="InvoiceItemMeta">
-                      {toPersianDigits(item.quantity)} × {toPersianDigits(formatPrice(item.price))} تومان
-                      {item.variant_title ? ` — ${item.variant_title}` : ""}
-                    </span>
-                  </div>
-                  <strong className="InvoiceItemTotal">{toPersianDigits(formatPrice(item.subtotal))} تومان</strong>
-                </div>
-              );
-            })}
+          <div className="InvoiceTableWrap">
+            <table className="InvoiceTable">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>شرح کالا</th>
+                  <th>تعداد</th>
+                  <th>قیمت واحد (تومان)</th>
+                  <th>مبلغ کل (تومان)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item, i) => {
+                  const name = item.product_name || item.name || "کالا";
+                  return (
+                    <tr key={item.id ?? i}>
+                      <td className="InvoiceNumCell">{toPersianDigits(i + 1)}</td>
+                      <td className="InvoiceNameCell">
+                        {item.product ? (
+                          <Link to={`/Product/${item.product}`} className="InvoiceItemName">{name}</Link>
+                        ) : (
+                          <span className="InvoiceItemName">{name}</span>
+                        )}
+                        {item.variant_title ? (
+                          <span className="InvoiceVariant">{item.variant_title}</span>
+                        ) : null}
+                      </td>
+                      <td className="InvoiceNumCell">{toPersianDigits(item.quantity)}</td>
+                      <td className="InvoiceNumCell">{toPersianDigits(formatPrice(item.price))}</td>
+                      <td className="InvoiceNumCell">{toPersianDigits(formatPrice(item.subtotal ?? (Number(item.price) || 0) * (Number(item.quantity) || 0)))}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
 
           <div className="InvoiceTotalBlock">
@@ -175,7 +250,7 @@ function InvoiceView({ order, onBack }) {
             </div>
           </div>
 
-          <div className="InvoiceActions">
+          <div className="InvoiceActions no-print">
             <button
               type="button"
               className="InvoiceReorder"
@@ -200,6 +275,13 @@ function InvoiceView({ order, onBack }) {
           <p className="muted">هیچ ردیفی برای این سفارش ثبت نشده است ({toPersianDigits(order.items || 0)} قلم کالا).</p>
         </div>
       )}
+
+      <InvoiceStamp order={order} />
+
+      <p className="InvoiceFootnote">
+        این فاکتور به صورت خودکار توسط سامانهٔ {storeTitle} صادر شده است. برای استعلام
+        اصالت، از کد و QR بالا استفاده کنید. مبلغ نهایی بر اساس اطلاعات ثبت‌شده در سایت است.
+      </p>
     </div>
   )
 }

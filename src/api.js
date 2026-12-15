@@ -338,6 +338,21 @@ export async function getMyOrders() {
   );
 }
 
+/** اطلاعات عمومی فروشگاه برای سربرگ فاکتور و صفحات عمومی */
+export async function getSiteSettings() {
+  try {
+    return (await request("/site-settings", { guest: true })) || null;
+  } catch {
+    return null;
+  }
+}
+
+/** دریافت سفارش با کد پیگیری؛ برای صفحهٔ استعلام فاکتور (با شمارهٔ خریدار) */
+export async function getOrderByCode(code, phone) {
+  const qs = phone ? "?phone=" + encodeURIComponent(phone) : "";
+  return request(`/orders/${encodeURIComponent(code)}${qs}`, { guest: true });
+}
+
 export async function getFavorites() {
   const qs = "?phone=" + encodeURIComponent(getPhone() || "");
   const data = await request("/favorites" + qs);

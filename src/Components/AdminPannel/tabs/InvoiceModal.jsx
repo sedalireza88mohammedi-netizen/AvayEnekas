@@ -1,5 +1,6 @@
 import { Printer, X } from "lucide-react";
 import { toman, num } from "../utils";
+import InvoiceStamp from "../../Invoice/InvoiceStamp";
 
 export default function InvoiceModal({ order, settings, onClose }) {
   if (!order) return null;
@@ -8,6 +9,16 @@ export default function InvoiceModal({ order, settings, onClose }) {
   const storeTitle = settings?.title || "فروشگاه آوای انعکاس";
   const storeAddress = settings?.address || "";
   const storePhone = settings?.phone_support || "";
+  const storeEmail = settings?.email_support || "";
+
+  const rawTotal = Number(order.raw_total) || items.reduce((sum, it) => sum + (Number(it.subtotal) || 0), 0);
+  const discount = Number(order.discount_amount) || 0;
+  const shipping = Number(order.shipping_cost) || 0;
+  const total = order.total != null ? Number(order.total) || 0 : Math.max(0, rawTotal + shipping - discount);
+  const paymentText =
+    typeof order.payment === "string"
+      ? order.payment
+      : order.payment?.status || order.payment?.title || "—";
 
   const handlePrint = () => {
     document.body.classList.add("printing-invoice");
@@ -37,11 +48,14 @@ export default function InvoiceModal({ order, settings, onClose }) {
                 <h2>{storeTitle}</h2>
                 {storeAddress && <p className="muted small">{storeAddress}</p>}
                 {storePhone && <p className="muted small mono" dir="ltr">{storePhone}</p>}
+                {storeEmail && <p className="muted small mono" dir="ltr">{storeEmail}</p>}
               </div>
               <div className="invoice-meta">
-                <p className="bold">فاکتور فروش</p>
+                <p className="bold">فاکتور رسمی فروش</p>
                 <p className="mono small">شماره: {order.id}</p>
                 <p className="mono small">تاریخ: {order.date || "—"}</p>
+                <p className="small">وضعیت سفارش: {order.status || "—"}</p>
+                <p className="small">وضعیت پرداخت: {paymentText}</p>
               </div>
             </div>
 
@@ -62,10 +76,22 @@ export default function InvoiceModal({ order, settings, onClose }) {
                 <p className="muted small">روش ارسال</p>
                 <p className="small">{order.shipping_method || "—"}</p>
               </div>
+              {order.tracking_code && (
+                <div>
+                  <p className="muted small">کد رهگیری مرسوله</p>
+                  <p className="mono small" dir="ltr">{order.tracking_code}</p>
+                </div>
+              )}
               <div style={{ gridColumn: "1 / -1" }}>
-                <p className="muted small">آدرس</p>
+                <p className="muted small">آدرس تحویل</p>
                 <p className="small">{order.address || "—"}</p>
               </div>
+              {order.customer_notes && (
+                <div style={{ gridColumn: "1 / -1" }}>
+                  <p className="muted small">توضیحات خریدار</p>
+                  <p className="small">{order.customer_notes}</p>
+                </div>
+              )}
             </div>
 
             <table className="invoice-table">
@@ -88,7 +114,7 @@ export default function InvoiceModal({ order, settings, onClose }) {
                     </td>
                     <td className="mono">{toman(item.price)}</td>
                     <td className="mono">{num(item.quantity)}</td>
-                    <td className="mono">{toman(item.subtotal ?? item.price * item.quantity)}</td>
+                    <td className="mono">{toman(item.subtotal ?? (Number(item.price) || 0) * (Number(item.quantity) || 0))}</td>
                   </tr>
                 ))}
                 {items.length === 0 && (
@@ -102,26 +128,29 @@ export default function InvoiceModal({ order, settings, onClose }) {
             <div className="invoice-totals">
               <div className="invoice-total-row">
                 <span className="muted">جمع کالاها</span>
-                <span className="mono">{toman(order.raw_total ?? 0)}</span>
+                <span className="mono">{toman(rawTotal)}</span>
               </div>
               <div className="invoice-total-row">
                 <span className="muted">هزینه ارسال</span>
-                <span className="mono">{toman(order.shipping_cost ?? 0)}</span>
+                <span className="mono">{toman(shipping)}</span>
               </div>
-              {order.discount_amount > 0 && (
+              {discount > 0 && (
                 <div className="invoice-total-row">
                   <span className="muted">تخفیف {order.coupon_code ? `(${order.coupon_code})` : ""}</span>
-                  <span className="mono">- {toman(order.discount_amount)}</span>
+                  <span className="mono">- {toman(discount)}</span>
                 </div>
               )}
               <div className="invoice-total-row is-final">
                 <span>مبلغ قابل پرداخت</span>
-                <span className="mono">{toman(order.total ?? 0)}</span>
+                <span className="mono">{toman(total)}</span>
               </div>
             </div>
 
+            <InvoiceStamp order={order} compact />
+
             <div className="invoice-foot">
-              <span>وضعیت پرداخت: {order.payment}</span>
+              <span>روش/وضعیت پرداخت: {paymentText}</span>
+              {order.coupon_code && <span className="mono">کوپن: {order.coupon_code}</span>}
               {order.tracking_code && <span className="mono">کد رهگیری: {order.tracking_code}</span>}
             </div>
           </div>

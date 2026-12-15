@@ -813,6 +813,273 @@ body {
     color: #b91c1c;
 }
 
+/* فاکتور کامل و حرفه‌ای خریدار */
+.InvoiceTopActions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.InvoicePrintBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--brand);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.2s ease;
+}
+
+.InvoicePrintBtn:hover {
+    opacity: 0.9;
+}
+
+.InvoiceBrand {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    flex-wrap: wrap;
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 16px;
+}
+
+.InvoiceLogo {
+    width: 64px;
+    height: 64px;
+    border-radius: 12px;
+    object-fit: cover;
+    border: 1px solid #f1f5f9;
+    flex-shrink: 0;
+    background: #fff;
+}
+
+.InvoiceBrandText {
+    flex: 1;
+    min-width: 180px;
+}
+
+.InvoiceBrandText h2 {
+    margin: 0 0 2px;
+    font-size: 1rem;
+    color: #111827;
+}
+
+.InvoiceBrandTagline {
+    margin: 0 0 6px;
+    font-size: 0.72rem;
+    color: #6b7280;
+}
+
+.InvoiceBrandContact {
+    margin: 2px 0 0;
+    font-size: 0.72rem;
+    color: #4b5563;
+}
+
+.InvoiceMeta {
+    text-align: left;
+    min-width: 140px;
+}
+
+.InvoiceMetaBadge {
+    display: inline-block;
+    background: #eef2ff;
+    color: #3730a3;
+    border-radius: 6px;
+    padding: 3px 10px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    margin-bottom: 8px;
+}
+
+.InvoiceMeta p {
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    margin: 3px 0;
+    font-size: 0.74rem;
+    color: #6b7280;
+}
+
+.InvoiceMeta b {
+    color: #111827;
+}
+
+.InvoiceStatusStrip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    background: #f8fafc;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 12px 14px;
+}
+
+.InvoiceStatusStrip > div {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.InvoiceStatusStrip span {
+    font-size: 0.66rem;
+    color: #9ca3af;
+}
+
+.InvoiceStatusStrip strong {
+    font-size: 0.76rem;
+    color: #111827;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.InvoiceBadgeOk {
+    color: #047857 !important;
+}
+
+.InvoiceBadgeBad {
+    color: #b91c1c !important;
+}
+
+.InvoiceGrid2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 16px;
+}
+
+.InvoiceRowBlock {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}
+
+.InvoiceTableWrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+}
+
+.InvoiceTable {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.76rem;
+    min-width: 520px;
+}
+
+.InvoiceTable th {
+    background: #f8fafc;
+    color: #6b7280;
+    font-weight: 700;
+    padding: 9px 10px;
+    text-align: right;
+    border-bottom: 1px solid #e5e7eb;
+    white-space: nowrap;
+}
+
+.InvoiceTable td {
+    padding: 9px 10px;
+    border-bottom: 1px solid #f1f5f9;
+    color: #111827;
+    vertical-align: top;
+}
+
+.InvoiceTable tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.InvoiceNumCell {
+    text-align: center;
+    white-space: nowrap;
+}
+
+.InvoiceNameCell {
+    min-width: 150px;
+}
+
+.InvoiceVariant {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.68rem;
+    color: #9ca3af;
+}
+
+.InvoiceFootnote {
+    margin: 0;
+    font-size: 0.7rem;
+    line-height: 1.9;
+    color: #9ca3af;
+    text-align: center;
+}
+
+@media (max-width: 600px) {
+    .InvoiceStatusStrip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .InvoiceGrid2 {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media print {
+    body.printing-buyer-invoice {
+        background: #fff !important;
+    }
+
+    body.printing-buyer-invoice .no-print,
+    body.printing-buyer-invoice .InvoiceActions,
+    body.printing-buyer-invoice .InvoicePrintBtn,
+    body.printing-buyer-invoice .InvoiceBack {
+        display: none !important;
+    }
+
+    body.printing-buyer-invoice .ProfileContainer,
+    body.printing-buyer-invoice .ProfileContent {
+        display: block !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: none !important;
+        width: 100% !important;
+    }
+
+    body.printing-buyer-invoice .InvoiceView {
+        gap: 8px;
+    }
+
+    body.printing-buyer-invoice .InvoiceBrand,
+    body.printing-buyer-invoice .InvoiceBlock,
+    body.printing-buyer-invoice .InvoiceStatusStrip {
+        border-color: #d1d5db;
+        box-shadow: none;
+    }
+
+    body.printing-buyer-invoice .InvoiceTableWrap {
+        overflow: visible;
+    }
+
+    body.printing-buyer-invoice .InvoiceTable {
+        min-width: 0;
+    }
+
+    body.printing-buyer-invoice .InvoiceBlock,
+    body.printing-buyer-invoice .InvoiceBrand,
+    body.printing-buyer-invoice .InvoiceStatusStrip {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+}
+
 .OrderCardDiscount {
     color: #0f9d58;
     font-weight: 600;

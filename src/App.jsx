@@ -15,6 +15,7 @@ const Profile = lazyWithRetry(() => import('./Components/Profile/Profile'));
 const AdminPanel = lazyWithRetry(() => import('./Components/AdminPannel/AdminPannel'));
 const ProductDeatelse = lazyWithRetry(() => import('./Components/ProductDeatelse/ProductDeatelse'));
 const ArticleDeatelse = lazyWithRetry(() => import('./Components/Articles/ArticleDeatelse'));
+const VerifyInvoice = lazyWithRetry(() => import('./Components/Invoice/VerifyInvoice'));
 const CategoriesPage = lazyWithRetry(() => import('./Components/Categories/Categories'));
 const SectionAmazing = lazyWithRetry(() => import('./Components/Events/SectionAmazing/SectionAmazing'));
 const SectionPopular = lazyWithRetry(() => import('./Components/Events/SectionPopular/SectionPopular'));
@@ -232,6 +233,22 @@ function App() {
           element={
             <Suspense fallback={<div className="page-loader" />}>
               <ContactUs />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/VerifyInvoice/:code"
+          element={
+            <Suspense fallback={<div className="page-loader" />}>
+              <VerifyInvoice />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/VerifyInvoice"
+          element={
+            <Suspense fallback={<div className="page-loader" />}>
+              <VerifyInvoice />
             </Suspense>
           }
         />
