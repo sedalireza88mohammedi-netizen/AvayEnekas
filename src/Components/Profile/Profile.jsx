@@ -12,7 +12,9 @@ import {
 } from "../../api";
 import SafeImg from "../../SafeImg";
 import { useCartStore } from "../../cartStore";
-import InvoiceStamp from "../Invoice/InvoiceStamp";
+import InvoiceDocument from "../Invoice/InvoiceDocument";
+import useInvoiceSignature from "../Invoice/useInvoiceSignature";
+import { downloadInvoicePdf, printInvoiceDocument } from "../Invoice/invoicePdf";
 
 library.add(faShoppingCart, faHeart, faBell, faLocationDot, faUser, faExclamation, faChevronDown, faArrowRightFromBracket, faTrash, faStar, faTrashCan, faUserTie, faCheckDouble, faReceipt);
 
@@ -56,6 +58,10 @@ function InvoiceView({ order, onBack }) {
   const [reorderBusy, setReorderBusy] = useState(false)
   const [reorderNote, setReorderNote] = useState("")
   const [store, setStore] = useState(null)
+  const [pdfBusy, setPdfBusy] = useState(false)
+  const [pdfError, setPdfError] = useState("")
+  const docRef = useRef(null)
+  const signature = useInvoiceSignature(order)
 
   useEffect(() => {
     let alive = true
@@ -71,37 +77,27 @@ function InvoiceView({ order, onBack }) {
       ? order.line_items
       : []
 
-  const rawTotal =
-    Number(order.raw_total) || items.reduce((sum, it) => sum + (Number(it.subtotal) || 0), 0)
-  const discount = Number(order.discount_amount) || 0
-  const shipping = Number(order.shipping_cost) || 0
-  const total =
-    order.total != null ? Number(order.total) || 0 : Math.max(0, rawTotal + shipping - discount)
-
-  const storeTitle = store?.title || "آوای انعکاس"
-  const storePhone = store?.phone_support || "۰۹۰۲۷۷۴۱۶۵۳"
-  const storeEmail = store?.email_support || ""
-  const storeAddress = store?.address || ""
-  const paymentText =
-    typeof order.payment === "string"
-      ? order.payment
-      : order.payment?.status || order.payment?.title || "—"
-
   const handlePrint = () => {
-    document.body.classList.add("printing-buyer-invoice")
-    const cleanup = () => {
-      document.body.classList.remove("printing-buyer-invoice")
-      window.removeEventListener("afterprint", cleanup)
+    printInvoiceDocument()
+  }
+
+  const handleDownloadPdf = async () => {
+    setPdfBusy(true)
+    setPdfError("")
+    try {
+      await downloadInvoicePdf(docRef.current, `invoice-${order.id || "order"}.pdf`)
+    } catch {
+      setPdfError("دانلود مستقیم PDF در این مرورگر ممکن نشد؛ پنجرهٔ چاپ باز شد تا خروجی PDF بگیرید.")
+      printInvoiceDocument()
+    } finally {
+      setPdfBusy(false)
     }
-    window.addEventListener("afterprint", cleanup)
-    window.print()
-    window.setTimeout(cleanup, 1500)
   }
 
   const handleReorder = async () => {
     const rows = items.filter((it) => it.product && (Number(it.quantity) || 0) > 0)
     if (!rows.length) {
-      setReorderNote("برای این سفارش امکان خرید مجدد وجود ندارد.")
+      setReorderNote("اطلاعات اقلام سفارش کامل نیست؛ امکان خرید مجدد وجود ندارد.")
       return
     }
     setReorderBusy(true)
@@ -115,173 +111,52 @@ function InvoiceView({ order, onBack }) {
       }
       setReorderNote("success")
     } catch {
-      setReorderNote("افزودن کالاها به سبد انجام نشد؛ دوباره تلاش کنید.")
+      setReorderNote("افزودن اقلام به سبد خرید با خطا مواجه شد؛ لطفاً دوباره تلاش کنید.")
     } finally {
       setReorderBusy(false)
     }
   }
 
   return (
-    <div className="InvoiceView">
+    <div className="InvoiceView InvoiceView--modern">
       <div className="InvoiceTop no-print">
         <h3 className="TitleOptions"><FontAwesomeIcon icon={faReceipt} /> فاکتور سفارش {order.id}</h3>
         <div className="InvoiceTopActions">
+          <button type="button" className="InvoicePrintBtn InvoicePdfBtn" onClick={handleDownloadPdf} disabled={pdfBusy}>
+            <FontAwesomeIcon icon={faPrint} spin={pdfBusy} /> {pdfBusy ? "در حال ساخت PDF..." : "دانلود PDF"}
+          </button>
           <button type="button" className="InvoicePrintBtn" onClick={handlePrint}>
-            <FontAwesomeIcon icon={faPrint} /> دانلود PDF / چاپ
+            چاپ فاکتور
           </button>
           <button type="button" className="InvoiceBack" onClick={onBack}>
             بازگشت به سفارش‌ها
           </button>
         </div>
       </div>
-      <h6 className="LineOrder no-print"></h6>
+      {pdfError ? <p className="InvoicePdfError no-print">{pdfError}</p> : null}
 
-      <div className="InvoiceBrand">
-        <img className="InvoiceLogo" src="/Images/Logo.jpg" alt={storeTitle} loading="lazy" decoding="async" />
-        <div className="InvoiceBrandText">
-          <h2>{storeTitle}</h2>
-          <p className="InvoiceBrandTagline">فروشگاه تخصصی تجهیزات صوتی، تصویری و نورپردازی</p>
-          <p className="InvoiceBrandContact" dir="ltr">
-            {toPersianDigits(storePhone)}
-            {storeEmail ? ` · ${storeEmail}` : ""}
-          </p>
-          {storeAddress ? <p className="InvoiceBrandContact">{storeAddress}</p> : null}
-        </div>
-        <div className="InvoiceMeta">
-          <span className="InvoiceMetaBadge">فاکتور رسمی فروش</span>
-          <p><span>شماره فاکتور</span><b dir="ltr">{order.id}</b></p>
-          <p><span>تاریخ صدور</span><b>{formatOrderDate(order)}</b></p>
-        </div>
+      <div ref={docRef} className="InvoiceDocWrap">
+        <InvoiceDocument order={order} settings={store} signature={signature} />
       </div>
 
-      <div className="InvoiceStatusStrip">
-        <div>
-          <span>وضعیت سفارش</span>
-          <strong className={order.status === "لغو شده" ? "InvoiceBadgeBad" : "InvoiceBadgeOk"}>{order.status || "—"}</strong>
-        </div>
-        <div>
-          <span>وضعیت پرداخت</span>
-          <strong>{paymentText}</strong>
-        </div>
-        <div>
-          <span>روش ارسال</span>
-          <strong>{order.shipping_method || "—"}</strong>
-        </div>
-        <div>
-          <span>کد رهگیری مرسوله</span>
-          <strong dir="ltr">{order.tracking_code || "—"}</strong>
-        </div>
-      </div>
-
-      <div className="InvoiceBlock">
-        <h4 className="InvoiceBlockTitle">اطلاعات خریدار</h4>
-        <div className="InvoiceGrid2">
-          <div className="InvoiceRow"><span>نام و نام خانوادگی</span><strong>{order.customer || "—"}</strong></div>
-          <div className="InvoiceRow"><span>شماره تماس</span><strong dir="ltr">{order.phone || "—"}</strong></div>
-          <div className="InvoiceRow"><span>ایمیل</span><strong dir="ltr">{order.email || "—"}</strong></div>
-          <div className="InvoiceRow"><span>نحوه پرداخت</span><strong>{paymentText}</strong></div>
-        </div>
-        {order.address ? (
-          <div className="InvoiceRow InvoiceRowBlock"><span>نشانی تحویل</span><strong>{order.address}</strong></div>
-        ) : null}
-        {order.customer_notes ? (
-          <div className="InvoiceRow InvoiceRowBlock"><span>توضیحات خریدار</span><strong>{order.customer_notes}</strong></div>
+      <div className="InvoiceActions no-print InvoiceActions--below">
+        <button
+          type="button"
+          className="InvoiceReorder"
+          onClick={handleReorder}
+          disabled={reorderBusy || items.length === 0}
+        >
+          <FontAwesomeIcon icon={faRotateRight} spin={reorderBusy} />
+          {reorderBusy ? "در حال افزودن..." : "خرید مجدد"}
+        </button>
+        {reorderNote === "success" ? (
+          <span className="InvoiceReorderOk">
+            اقلام به سبد اضافه شد. <Link to="/Cart">مشاهدهٔ سبد خرید</Link>
+          </span>
+        ) : reorderNote ? (
+          <span className="InvoiceReorderErr">{reorderNote}</span>
         ) : null}
       </div>
-
-      {items.length > 0 ? (
-        <div className="InvoiceBlock">
-          <h4 className="InvoiceBlockTitle">اقلام سفارش ({toPersianDigits(items.length)} ردیف)</h4>
-          <div className="InvoiceTableWrap">
-            <table className="InvoiceTable">
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>شرح کالا</th>
-                  <th>تعداد</th>
-                  <th>قیمت واحد (تومان)</th>
-                  <th>مبلغ کل (تومان)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item, i) => {
-                  const name = item.product_name || item.name || "کالا";
-                  return (
-                    <tr key={item.id ?? i}>
-                      <td className="InvoiceNumCell">{toPersianDigits(i + 1)}</td>
-                      <td className="InvoiceNameCell">
-                        {item.product ? (
-                          <Link to={`/Product/${item.product}`} className="InvoiceItemName">{name}</Link>
-                        ) : (
-                          <span className="InvoiceItemName">{name}</span>
-                        )}
-                        {item.variant_title ? (
-                          <span className="InvoiceVariant">{item.variant_title}</span>
-                        ) : null}
-                      </td>
-                      <td className="InvoiceNumCell">{toPersianDigits(item.quantity)}</td>
-                      <td className="InvoiceNumCell">{toPersianDigits(formatPrice(item.price))}</td>
-                      <td className="InvoiceNumCell">{toPersianDigits(formatPrice(item.subtotal ?? (Number(item.price) || 0) * (Number(item.quantity) || 0)))}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="InvoiceTotalBlock">
-            <div className="InvoiceRow">
-              <span>جمع کالاها</span>
-              <strong>{toPersianDigits(formatPrice(rawTotal))} تومان</strong>
-            </div>
-            {discount > 0 && (
-              <div className="InvoiceRow InvoiceDiscountRow">
-                <span>تخفیف{order.coupon_code ? ` (${order.coupon_code})` : ""}</span>
-                <strong>− {toPersianDigits(formatPrice(discount))} تومان</strong>
-              </div>
-            )}
-            <div className="InvoiceRow">
-              <span>هزینه ارسال</span>
-              <strong>{shipping > 0 ? `${toPersianDigits(formatPrice(shipping))} تومان` : "رایگان"}</strong>
-            </div>
-            <div className="InvoiceTotalRow">
-              <span>مبلغ قابل پرداخت</span>
-              <strong>{toPersianDigits(formatPrice(total))} تومان</strong>
-            </div>
-          </div>
-
-          <div className="InvoiceActions no-print">
-            <button
-              type="button"
-              className="InvoiceReorder"
-              onClick={handleReorder}
-              disabled={reorderBusy}
-            >
-              <FontAwesomeIcon icon={faRotateRight} spin={reorderBusy} />
-              {reorderBusy ? "در حال افزودن..." : "خرید مجدد"}
-            </button>
-            {reorderNote === "success" ? (
-              <span className="InvoiceReorderOk">
-                کالاها به سبد اضافه شد. <Link to="/Cart">مشاهده سبد خرید</Link>
-              </span>
-            ) : reorderNote ? (
-              <span className="InvoiceReorderErr">{reorderNote}</span>
-            ) : null}
-          </div>
-        </div>
-      ) : (
-        <div className="InvoiceBlock">
-          <h4 className="InvoiceBlockTitle">اقلام سفارش</h4>
-          <p className="muted">هیچ ردیفی برای این سفارش ثبت نشده است ({toPersianDigits(order.items || 0)} قلم کالا).</p>
-        </div>
-      )}
-
-      <InvoiceStamp order={order} />
-
-      <p className="InvoiceFootnote">
-        این فاکتور به صورت خودکار توسط سامانهٔ {storeTitle} صادر شده است. برای استعلام
-        اصالت، از کد و QR بالا استفاده کنید. مبلغ نهایی بر اساس اطلاعات ثبت‌شده در سایت است.
-      </p>
     </div>
   )
 }
@@ -416,7 +291,17 @@ function Profile() {
           setProfile(prof);
           if (prof.gender) setSelectedGender({ label: prof.gender === "Male" ? "مرد" : prof.gender === "Female" ? "زن" : prof.gender, value: prof.gender });
         }
-        setOrders(ords || { InProgress: [], Delivered: [], Returned: [], Canceled: [] });
+        const nextOrders = ords || { InProgress: [], Delivered: [], Returned: [], Canceled: [] };
+        setOrders(nextOrders);
+        const invoiceCode = searchParams.get("invoice");
+        if (invoiceCode) {
+          const allOrders = Object.values(nextOrders).flat();
+          const match = allOrders.find((o) => String(o.id) === String(invoiceCode));
+          if (match) {
+            setSelectedOrder(match);
+            setPage("Orders");
+          }
+        }
         setInterestedList(favs || []);
         setAddresses(addrs || []);
         setMessages(msgs || []);

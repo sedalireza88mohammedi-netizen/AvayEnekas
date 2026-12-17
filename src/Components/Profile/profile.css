@@ -1531,3 +1531,61 @@ body {
         width: 100%;
     }
 }
+/* ---------- فاکتور مدرن (InvoiceDocument) ---------- */
+.InvoiceView--modern {
+    width: 100%;
+    max-width: 900px;
+    margin: 0 auto;
+}
+
+.InvoiceDocWrap {
+    width: 100%;
+    overflow-x: auto;
+    padding: 2px;
+}
+
+.InvoicePdfBtn {
+    background: #111318 !important;
+    color: #fff !important;
+    border-color: #111318 !important;
+}
+
+.InvoicePdfBtn:hover {
+    background: #262a31 !important;
+}
+
+.InvoicePdfBtn:disabled {
+    opacity: 0.65;
+    cursor: default;
+}
+
+.InvoicePdfError {
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    color: #9a3412;
+    font-size: 0.78rem;
+}
+
+.InvoiceActions--below {
+    margin-top: 4px;
+}
+
+@media (max-width: 680px) {
+    .InvoiceTop {
+        align-items: stretch;
+    }
+
+    .InvoiceTopActions {
+        width: 100%;
+        flex-wrap: wrap;
+    }
+
+    .InvoiceTopActions .InvoicePrintBtn,
+    .InvoiceTopActions .InvoiceBack {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+}

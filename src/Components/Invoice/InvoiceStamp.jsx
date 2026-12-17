@@ -72,7 +72,7 @@ export default function InvoiceStamp({ order, compact = false }) {
   }, [order]);
 
   const qrSize = compact ? 92 : 112;
-  const verifyUrl = sig ? invoiceVerifyUrl(order, sig) : "";
+  const verifyUrl = sig ? invoiceVerifyUrl(order, sig, order?.phone) : "";
   const shortUrl = verifyUrl.replace(/^https?:\/\//, "");
 
   return (

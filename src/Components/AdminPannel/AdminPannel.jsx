@@ -47,6 +47,7 @@ import Coupons from "./tabs/Coupons";
 import ContactMessages from "./tabs/ContactMessages";
 import Questions from "./tabs/Questions";
 import InvoiceModal from "./tabs/InvoiceModal";
+import Invoices from "./tabs/Invoices";
 
 // نمودارها فقط در تب «گزارش‌ها» لازم می‌شوند؛ جدا کردنشان باعث می‌شود
 // پنل مدیریت سریع‌تر بالا بیاید (recharts حجم زیادی دارد).
@@ -3849,6 +3850,16 @@ export default function AdminPanel() {
                 onUpdateOrder={handleUpdateOrderAdmin}
                 initialStatusFilter={ordersFilterSeed}
                 settings={settings}
+              />
+            )}
+
+            {activeTab === "invoices" && (
+              <Invoices
+                orders={orders}
+                settings={settings}
+                onSettingsUpdated={(updated) =>
+                  setSettings((prev) => ({ ...(prev || {}), ...(updated || {}) }))
+                }
               />
             )}
 

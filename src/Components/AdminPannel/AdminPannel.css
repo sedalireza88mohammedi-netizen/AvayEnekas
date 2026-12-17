@@ -2527,8 +2527,8 @@
 /* ------------------------------ فاکتور ------------------------------ */
 
 .app .modal--invoice {
-  max-width: 740px;
-  width: min(740px, 94vw);
+  max-width: 920px;
+  width: min(920px, 96vw);
 }
 
 .app .invoice-print {
@@ -2704,4 +2704,183 @@
 .app .password-field input {
   flex: 1;
   min-width: 0;
+}
+
+/* ------------------------------ فاکتورها و اصالت‌سنجی ------------------------------ */
+.invoices-tab .sub-tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.invoices-tab .sub-tab {
+    border: 1px solid #e5e7eb;
+    background: #fff;
+    color: #374151;
+    border-radius: 999px;
+    padding: 8px 16px;
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.invoices-tab .sub-tab:hover {
+    border-color: #111827;
+    color: #111827;
+}
+
+.invoices-tab .sub-tab.is-active {
+    background: #111318;
+    border-color: #111318;
+    color: #fff;
+}
+
+.invoices-tab .data-table .link-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+}
+
+.invoice-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.invoice-editor-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.invoice-editor-sep {
+    border: none;
+    border-top: 1px dashed #d1d5db;
+    margin: 6px 0;
+}
+
+.invoice-editor-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.invoice-editor-preview-wrap {
+    position: sticky;
+    top: 12px;
+}
+
+.invoice-editor-preview {
+    max-height: 80vh;
+    overflow: auto;
+    padding: 4px;
+    border: 1px dashed #d1d5db;
+    border-radius: 16px;
+    background: #f8f9fb;
+}
+
+.invoice-verify-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.invoice-verify-result {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 6px;
+}
+
+.invoice-verify-result .verify-result {
+    margin-top: 0;
+}
+
+.invoice-verify-result .verify-result strong {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.invoice-verify-result .verify-result p {
+    margin: 0;
+}
+
+.invoice-verify-facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
+    background: #f8f9fb;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 12px 14px;
+}
+
+.invoice-verify-facts > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    word-break: break-word;
+}
+
+.invoice-verify-qr {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: #0c0e11;
+    color: #e5e7eb;
+    border-radius: 14px;
+    padding: 14px;
+}
+
+.invoice-verify-qr .invoice-qr {
+    background: #fff;
+    padding: 4px;
+    border-radius: 8px;
+    flex-shrink: 0;
+}
+
+.invoice-verify-qr strong {
+    display: block;
+    color: #fff;
+    font-size: 0.86rem;
+    margin-bottom: 4px;
+}
+
+.invoice-verify-qr p {
+    margin: 0 0 4px;
+    font-size: 0.72rem;
+    line-height: 1.8;
+}
+
+.invoice-verify-qr .muted,
+.invoice-verify-qr .small {
+    color: #b6bdc7;
+}
+
+@media (max-width: 1100px) {
+    .invoice-editor {
+        grid-template-columns: 1fr;
+    }
+
+    .invoice-editor-preview-wrap {
+        position: static;
+    }
+}
+
+@media (max-width: 680px) {
+    .invoice-verify-facts {
+        grid-template-columns: 1fr;
+    }
+
+    .invoice-verify-qr {
+        flex-direction: column;
+        align-items: flex-start;
+    }
 }

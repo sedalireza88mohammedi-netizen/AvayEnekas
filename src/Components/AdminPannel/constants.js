@@ -45,6 +45,7 @@ export const NAV = [
   { key: "categorySlides", label: "اسلایدر دسته‌بندی‌ها", icon: FolderOpen },
   { key: "categories", label: "دسته‌بندی‌ها", icon: FolderOpen },
   { key: "orders", label: "سفارش‌ها", icon: ShoppingCart },
+  { key: "invoices", label: "فاکتورها و اصالت‌سنجی", icon: FileText },
   { key: "customers", label: "مشتریان", icon: Users },
   { key: "reviews", label: "دیدگاه‌ها", icon: MessagesSquare },
   { key: "questions", label: "پرسش‌های محصولات", icon: HelpCircle },

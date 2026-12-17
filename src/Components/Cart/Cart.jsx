@@ -7,8 +7,11 @@ import {
 import "./Cart.css";
 import {
   getCart, updateCartItem, removeCartItem, checkoutCart, getProfile, getAddresses,
-  fetchProduct, applyCartCoupon, removeCartCoupon,
+  fetchProduct, applyCartCoupon, removeCartCoupon, getSiteSettings,
 } from '../../api';
+import InvoiceDocument from '../Invoice/InvoiceDocument';
+import useInvoiceSignature from '../Invoice/useInvoiceSignature';
+import { downloadInvoicePdf, printInvoiceDocument } from '../Invoice/invoicePdf';
 import { useCartStore } from '../../cartStore';
 import { usePageMeta } from '../../useSeo';
 import SafeImg from '../../SafeImg';
@@ -30,6 +33,32 @@ export default function Cart() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [form, setForm] = useState({ customer: '', phone: '', address: '', email: '', location: '' });
   const [order, setOrder] = useState(null);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
+  const [invoiceStore, setInvoiceStore] = useState(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState('');
+  const invoiceRef = useRef(null);
+  const invoiceSig = useInvoiceSignature(order);
+
+  useEffect(() => {
+    if (!invoiceOpen) return;
+    let alive = true;
+    getSiteSettings().then((data) => { if (alive) setInvoiceStore(data); });
+    return () => { alive = false; };
+  }, [invoiceOpen]);
+
+  const handleInvoicePdf = async () => {
+    setPdfBusy(true);
+    setPdfError('');
+    try {
+      await downloadInvoicePdf(invoiceRef.current, `invoice-${order?.id || "order"}.pdf`);
+    } catch {
+      setPdfError("دانلود مستقیم PDF در این مرورگر ممکن نشد؛ پنجرهٔ چاپ باز شد.");
+      printInvoiceDocument();
+    } finally {
+      setPdfBusy(false);
+    }
+  };
   const [error, setError] = useState('');
   const [authNote, setAuthNote] = useState('');
   const [profile, setProfile] = useState({});
@@ -336,9 +365,32 @@ export default function Cart() {
           </div>
 
           <div className="cart-order-actions">
-            <Link to="/" className="cart-btn-primary">بازگشت به فروشگاه</Link>
-            <button className="cart-btn-ghost" onClick={() => setOrder(null)}>بستن</button>
+            <button type="button" className="cart-btn-primary" onClick={() => setInvoiceOpen((v) => !v)}>
+              {invoiceOpen ? "بستن فاکتور" : "مشاهده و دانلود فاکتور"}
+            </button>
+            {isLoggedIn() && (
+              <Link to={`/Profile?invoice=${encodeURIComponent(order.id)}&tab=orders`} className="cart-btn-ghost">
+                فاکتور در پنل کاربری
+              </Link>
+            )}
+            <Link to="/" className="cart-btn-ghost">بازگشت به فروشگاه</Link>
+            <button className="cart-btn-ghost" onClick={() => { setOrder(null); setInvoiceOpen(false); }}>بستن</button>
           </div>
+
+          {invoiceOpen && (
+            <div className="cart-invoice-preview">
+              <div className="cart-invoice-toolbar">
+                <button type="button" className="cart-btn-primary" onClick={handleInvoicePdf} disabled={pdfBusy}>
+                  {pdfBusy ? "در حال ساخت PDF..." : "دانلود PDF"}
+                </button>
+                <button type="button" className="cart-btn-ghost" onClick={() => printInvoiceDocument()}>چاپ فاکتور</button>
+              </div>
+              {pdfError ? <p className="cart-invoice-error">{pdfError}</p> : null}
+              <div ref={invoiceRef} className="cart-invoice-doc">
+                <InvoiceDocument order={order} settings={invoiceStore} signature={invoiceSig} />
+              </div>
+            </div>
+          )}
         </div>
       )}
 

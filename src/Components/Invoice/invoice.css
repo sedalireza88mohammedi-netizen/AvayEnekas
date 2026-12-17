@@ -1,4 +1,735 @@
-/* بلوک کد اصالت و QR — مشترک بین فاکتور خریدار و ادمین */
+/* ============================================================
+   فاکتور کامل و حرفه‌ای — مشترک بین خریدار، ادمین، PDF و استعلام
+   ============================================================ */
+
+.invoice-document {
+    --inv-ink: #111827;
+    --inv-muted: #6b7280;
+    --inv-line: #e5e7eb;
+    --inv-dark: #0c0e11;
+    direction: rtl;
+    width: 100%;
+    max-width: 860px;
+    margin: 0 auto;
+    background: #ffffff;
+    color: var(--inv-ink);
+    border: 1px solid var(--inv-line);
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 18px 50px rgba(15, 23, 42, 0.1);
+    font-family: inherit;
+    line-height: 1.7;
+    box-sizing: border-box;
+}
+
+.invoice-document *,
+.invoice-document *::before,
+.invoice-document *::after {
+    box-sizing: border-box;
+}
+
+/* ---------- سربرگ تیره ---------- */
+
+.inv-hero {
+    position: relative;
+    background:
+        radial-gradient(circle at 82% 18%, rgba(255, 255, 255, 0.09), transparent 42%),
+        linear-gradient(135deg, #0a0c0f 0%, #1f2329 52%, #0b0d10 100%);
+    color: #ffffff;
+    padding: 26px 28px 58px;
+    overflow: hidden;
+}
+
+.inv-hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: repeating-linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0.035) 0,
+        rgba(255, 255, 255, 0.035) 1px,
+        transparent 1px,
+        transparent 22px
+    );
+    mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.9), transparent 60%);
+    -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.9), transparent 60%);
+    pointer-events: none;
+}
+
+.inv-hero-inner {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.inv-brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+}
+
+.inv-logo-wrap {
+    width: 68px;
+    height: 68px;
+    border-radius: 16px;
+    background: #ffffff;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+
+.inv-logo {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.inv-logo-fallback {
+    font-size: 1.7rem;
+    font-weight: 800;
+    color: #111827;
+}
+
+.inv-brand-text h1 {
+    margin: 0;
+    font-size: 1.28rem;
+    line-height: 1.5;
+    font-weight: 800;
+    color: #ffffff;
+}
+
+.inv-brand-latin {
+    font-size: 0.58rem;
+    letter-spacing: 0.32em;
+    color: rgba(255, 255, 255, 0.72);
+    margin: 2px 0 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.inv-brand-text p {
+    margin: 0;
+    font-size: 0.72rem;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.inv-hero-meta {
+    width: 215px;
+    max-width: 100%;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 14px;
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    backdrop-filter: blur(4px);
+}
+
+.inv-invoice-badge {
+    align-self: flex-start;
+    background: #ffffff;
+    color: #101216;
+    border-radius: 6px;
+    padding: 2px 9px;
+    font-size: 0.64rem;
+    font-weight: 800;
+    margin-bottom: 3px;
+}
+
+.inv-hero-number,
+.inv-hero-date {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 0.68rem;
+    color: rgba(255, 255, 255, 0.68);
+}
+
+.inv-hero-number strong,
+.inv-hero-date strong {
+    color: #ffffff;
+    font-size: 0.74rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.inv-wave {
+    position: absolute;
+    left: 0;
+    bottom: -1px;
+    width: 100%;
+    height: 42px;
+    display: block;
+    z-index: 2;
+    pointer-events: none;
+}
+
+/* ---------- بدنه ---------- */
+
+.inv-body {
+    padding: 18px 26px 22px;
+}
+
+.inv-top-grid {
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    gap: 14px;
+    margin-top: -8px;
+    position: relative;
+    z-index: 3;
+}
+
+.inv-card {
+    background: #fbfbfc;
+    border: 1px solid var(--inv-line);
+    border-radius: 14px;
+    padding: 13px 15px;
+    min-width: 0;
+}
+
+.inv-card-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding-bottom: 8px;
+    margin-bottom: 9px;
+    border-bottom: 1px solid #eef0f3;
+}
+
+.inv-card-head h2 {
+    margin: 0;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #111827;
+}
+
+.inv-card-icon {
+    font-size: 0.9rem;
+    line-height: 1;
+}
+
+.inv-kv-list {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.inv-kv-list > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 0.72rem;
+}
+
+.inv-kv-list dt {
+    color: #6b7280;
+    flex-shrink: 0;
+}
+
+.inv-kv-list dd {
+    margin: 0;
+    color: #111827;
+    font-weight: 600;
+    text-align: left;
+    min-width: 0;
+    word-break: break-word;
+}
+
+.inv-kv-list > .inv-kv-wide {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+}
+
+.inv-kv-list > .inv-kv-wide dd {
+    text-align: right;
+    font-weight: 500;
+    line-height: 1.85;
+    color: #374151;
+}
+
+.inv-chip {
+    display: inline-block;
+    border-radius: 999px;
+    padding: 1px 9px;
+    font-size: 0.66rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.inv-chip--ok {
+    background: #e7f7ee;
+    color: #0b7a4b;
+}
+
+.inv-chip--wait {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.inv-chip--bad {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+/* ---------- جدول اقلام ---------- */
+
+.inv-section {
+    margin-top: 16px;
+}
+
+.inv-section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.inv-section-head h2 {
+    margin: 0;
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: #111827;
+}
+
+.inv-section-head span {
+    font-size: 0.68rem;
+    color: #6b7280;
+}
+
+.inv-table-wrap {
+    border: 1px solid var(--inv-line);
+    border-radius: 12px;
+    overflow: hidden;
+    background: #ffffff;
+}
+
+.inv-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.inv-table th {
+    background: #f3f4f6;
+    color: #374151;
+    font-size: 0.67rem;
+    font-weight: 800;
+    padding: 9px 7px;
+    text-align: center;
+    border-bottom: 1px solid var(--inv-line);
+    white-space: nowrap;
+}
+
+.inv-table td {
+    padding: 9px 7px;
+    border-bottom: 1px solid #f1f3f5;
+    font-size: 0.72rem;
+    color: #1f2937;
+    text-align: center;
+    vertical-align: middle;
+    word-break: break-word;
+}
+
+.inv-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.inv-table tbody tr:nth-child(even) td {
+    background: #fcfcfd;
+}
+
+.inv-table .col-index {
+    width: 42px;
+}
+
+.inv-table .col-thumb {
+    width: 62px;
+}
+
+.inv-table .col-name {
+    text-align: right;
+    padding-right: 10px;
+}
+
+.inv-table .col-qty {
+    width: 52px;
+}
+
+.inv-table .col-price,
+.inv-table .col-total {
+    width: 112px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.inv-table .col-total {
+    font-weight: 800;
+    color: #111827;
+}
+
+.inv-thumb {
+    width: 44px;
+    height: 44px;
+    margin: 0 auto;
+    border-radius: 9px;
+    border: 1px solid #e5e7eb;
+    background: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.inv-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+}
+
+.inv-thumb-fallback {
+    color: #9ca3af;
+    font-size: 1.1rem;
+    line-height: 1;
+}
+
+.inv-item-name {
+    display: block;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #111827;
+    line-height: 1.7;
+}
+
+.inv-item-variant {
+    display: block;
+    font-size: 0.64rem;
+    color: #6b7280;
+    margin-top: 1px;
+}
+
+.inv-item-code {
+    display: block;
+    font-size: 0.6rem;
+    color: #9ca3af;
+    margin-top: 1px;
+}
+
+.inv-empty-row {
+    color: #9ca3af;
+    padding: 18px 10px !important;
+}
+
+/* ---------- جمع و تشکر ---------- */
+
+.inv-bottom-grid {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 14px;
+    margin-top: 16px;
+    align-items: stretch;
+}
+
+.inv-totals {
+    background: #f8f9fb;
+    border: 1px solid var(--inv-line);
+    border-radius: 14px;
+    padding: 12px 15px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.inv-total-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 5px 0;
+    font-size: 0.73rem;
+    color: #374151;
+}
+
+.inv-total-row strong {
+    font-weight: 700;
+    color: #111827;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.inv-total-row--discount strong {
+    color: #0b8a55;
+}
+
+.inv-total-row--muted {
+    font-size: 0.65rem;
+    color: #6b7280;
+}
+
+.inv-total-row--muted strong {
+    font-size: 0.65rem;
+    font-weight: 600;
+    color: #4b5563;
+}
+
+.inv-grand-total {
+    margin-top: 9px;
+    background: #111318;
+    color: #ffffff;
+    border-radius: 10px;
+    padding: 10px 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.inv-grand-total span {
+    font-size: 0.76rem;
+    font-weight: 700;
+}
+
+.inv-grand-total strong {
+    font-size: 1.02rem;
+    font-weight: 800;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.inv-grand-total small {
+    font-size: 0.64rem;
+    font-weight: 500;
+    opacity: 0.8;
+}
+
+.inv-thanks {
+    background: #f8f9fb;
+    border: 1px solid var(--inv-line);
+    border-radius: 14px;
+    padding: 12px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.inv-thanks-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.inv-thanks-check {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #111318;
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.78rem;
+    font-weight: 800;
+    flex-shrink: 0;
+}
+
+.inv-thanks-head h2 {
+    margin: 0;
+    font-size: 0.86rem;
+    font-weight: 800;
+    color: #111827;
+}
+
+.inv-thanks > p {
+    margin: 0;
+    font-size: 0.7rem;
+    line-height: 1.9;
+    color: #4b5563;
+}
+
+.inv-trust {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    border-top: 1px dashed #d1d5db;
+    padding-top: 8px;
+    margin-top: 2px;
+}
+
+.inv-trust-icon {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 1px solid #111827;
+    color: #111827;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.62rem;
+    font-weight: 800;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.inv-trust strong {
+    display: block;
+    font-size: 0.7rem;
+    color: #111827;
+}
+
+.inv-trust p {
+    margin: 1px 0 0;
+    font-size: 0.64rem;
+    color: #6b7280;
+    line-height: 1.8;
+}
+
+.inv-thanks-tracking {
+    margin: 2px 0 0 !important;
+    font-size: 0.66rem !important;
+    color: #374151 !important;
+}
+
+/* ---------- فوتر تیره با QR ---------- */
+
+.inv-footer {
+    background:
+        radial-gradient(circle at 15% 20%, rgba(255, 255, 255, 0.08), transparent 45%),
+        linear-gradient(135deg, #0b0d10 0%, #1b1f25 55%, #0b0d10 100%);
+    color: #e5e7eb;
+    padding: 18px 26px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    flex-wrap: wrap;
+}
+
+.inv-footer-qr {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.inv-qr-box {
+    width: 120px;
+    height: 120px;
+    border-radius: 10px;
+    background: #ffffff;
+    padding: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.inv-qr-box .invoice-qr {
+    width: 108px;
+    height: 108px;
+    display: block;
+    border: none;
+    border-radius: 4px;
+    background: #ffffff;
+}
+
+.inv-footer-qr-text {
+    max-width: 280px;
+    min-width: 0;
+}
+
+.inv-footer-qr-text strong {
+    display: block;
+    font-size: 0.76rem;
+    color: #ffffff;
+    margin-bottom: 3px;
+}
+
+.inv-footer-qr-text p {
+    margin: 0;
+    font-size: 0.63rem;
+    line-height: 1.85;
+    color: #b6bdc7;
+}
+
+.inv-signature-code {
+    display: inline-block;
+    margin-top: 5px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+}
+
+.inv-verify-url {
+    display: block;
+    margin-top: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.58rem;
+    color: #98a1ad;
+    word-break: break-all;
+}
+
+.inv-footer-contact {
+    text-align: left;
+    font-size: 0.66rem;
+    color: #c4cad3;
+    line-height: 1.9;
+    max-width: 300px;
+}
+
+.inv-footer-contact p {
+    margin: 0 0 3px;
+}
+
+.inv-footer-brand {
+    margin-top: 8px;
+    font-size: 0.68rem;
+    color: #98a1ad;
+}
+
+/* ---------- QR (عمومی) ---------- */
+
+.invoice-qr {
+    display: block;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    background: #fff;
+    max-width: 100%;
+}
+
+.invoice-qr--fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px dashed #d1d5db;
+    border-radius: 10px;
+    background: #f9fafb;
+    color: #9ca3af;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+}
+
+/* استایل‌های قدیمی بلوک اصالت (برای سازگاری) */
 .invoice-stamp {
     display: flex;
     align-items: center;
@@ -15,36 +746,6 @@
     display: flex;
     align-items: center;
     justify-content: center;
-}
-
-.invoice-qr {
-    display: block;
-    border: 1px solid #e5e7eb;
-    border-radius: 10px;
-    background: #fff;
-}
-
-.invoice-qr--loading {
-    background-image: repeating-linear-gradient(
-        45deg,
-        #f3f4f6,
-        #f3f4f6 6px,
-        #ffffff 6px,
-        #ffffff 12px
-    );
-}
-
-.invoice-qr--fallback {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border: 1px dashed #d1d5db;
-    border-radius: 10px;
-    background: #f9fafb;
-    color: #9ca3af;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.7rem;
-    letter-spacing: 0.1em;
 }
 
 .invoice-stamp-body {
@@ -72,13 +773,6 @@
     direction: ltr;
 }
 
-.invoice-stamp-note {
-    margin: 6px 0 0;
-    font-size: 0.7rem;
-    line-height: 1.9;
-    color: #6b7280;
-}
-
 .invoice-stamp-url {
     margin: 5px 0 0;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -87,6 +781,13 @@
     word-break: break-all;
     direction: ltr;
     text-align: left;
+}
+
+.invoice-stamp-note {
+    margin: 6px 0 0;
+    font-size: 0.7rem;
+    line-height: 1.9;
+    color: #6b7280;
 }
 
 .invoice-stamp--compact {
@@ -103,9 +804,10 @@
     font-size: 0.66rem;
 }
 
-/* استعلام فاکتور */
+/* ---------- صفحهٔ استعلام فاکتور ---------- */
+
 .verify-invoice {
-    max-width: 560px;
+    max-width: 640px;
     margin: 28px auto;
     background: #fff;
     border: 1px solid #e5e7eb;
@@ -139,6 +841,7 @@
     border: 1px solid #d1d5db;
     border-radius: 9px;
     padding: 10px 12px;
+    margin-bottom: 12px;
     font-family: inherit;
     font-size: 0.9rem;
     outline: none;
@@ -150,8 +853,8 @@
     border-color: #111827;
 }
 
-.verify-invoice button {
-    margin-top: 12px;
+.verify-invoice > button {
+    margin-top: 2px;
     width: 100%;
     background: #111827;
     color: #fff;
@@ -163,7 +866,7 @@
     cursor: pointer;
 }
 
-.verify-invoice button:disabled {
+.verify-invoice > button:disabled {
     opacity: 0.6;
     cursor: default;
 }
@@ -219,14 +922,255 @@
 
 .verify-facts b {
     color: #111827;
+    word-break: break-word;
+}
+
+.verify-order-summary {
+    margin-top: 16px;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.verify-order-summary-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    background: #f8fafc;
+    border-bottom: 1px solid #e5e7eb;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.verify-order-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.74rem;
+}
+
+.verify-order-table th,
+.verify-order-table td {
+    padding: 8px 10px;
+    text-align: right;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.verify-order-table th {
+    color: #6b7280;
+    font-weight: 700;
+    background: #fcfcfd;
+}
+
+.verify-order-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.verify-total-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 14px;
+    font-size: 0.78rem;
+    background: #f8fafc;
+    border-top: 1px solid #e5e7eb;
+    font-weight: 700;
+}
+
+/* ---------- واکنش‌گرا ---------- */
+
+@media (max-width: 680px) {
+    .inv-hero {
+        padding: 20px 18px 52px;
+    }
+
+    .inv-body {
+        padding: 14px 16px 18px;
+    }
+
+    .inv-top-grid,
+    .inv-bottom-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .inv-hero-meta {
+        width: 100%;
+    }
+
+    .inv-footer {
+        padding: 16px 18px;
+        align-items: flex-start;
+    }
+
+    .inv-footer-contact {
+        text-align: right;
+        max-width: none;
+    }
+
+    .inv-table .col-price,
+    .inv-table .col-total {
+        width: 88px;
+    }
+
+    .inv-table th,
+    .inv-table td {
+        padding: 8px 5px;
+        font-size: 0.66rem;
+    }
+
+    .inv-brand-text h1 {
+        font-size: 1.08rem;
+    }
+
+    .verify-facts {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ---------- چاپ ---------- */
+
+@media print {
+    @page {
+        size: A4;
+        margin: 8mm;
+    }
+
+    body.printing-invoice-doc {
+        background: #ffffff !important;
+    }
+
+    body.printing-invoice-doc * {
+        visibility: hidden !important;
+    }
+
+    body.printing-invoice-doc .invoice-document,
+    body.printing-invoice-doc .invoice-document * {
+        visibility: visible !important;
+    }
+
+    body.printing-invoice-doc .invoice-document {
+        position: absolute !important;
+        top: 0 !important;
+        right: 0 !important;
+        left: 0 !important;
+        width: 100% !important;
+        max-width: none !important;
+        margin: 0 !important;
+        border: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+    }
+
+    body.printing-invoice-doc .invoice-document .no-print {
+        display: none !important;
+    }
+
+    .invoice-document,
+    .invoice-document * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+}
+
+/* ---------- صفحهٔ استعلام با پیش‌نمایش کامل فاکتور ---------- */
+.verify-page {
+    width: 100%;
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 12px 14px 40px;
+    box-sizing: border-box;
+}
+
+.verify-page .verify-invoice {
+    max-width: none;
+    margin: 14px auto;
+}
+
+.verify-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+}
+
+.verify-btn-dark,
+.verify-btn-light {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border-radius: 10px;
+    padding: 10px 18px;
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    flex: 1 1 180px;
+}
+
+.verify-btn-dark {
+    background: #111318;
+    color: #fff;
+    border: 1px solid #111318;
+}
+
+.verify-btn-dark:disabled {
+    opacity: 0.65;
+    cursor: default;
+}
+
+.verify-btn-light {
+    background: #fff;
+    color: #111827;
+    border: 1px solid #d1d5db;
+}
+
+.verify-pdf-error {
+    margin: 10px 0 0;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    color: #9a3412;
+    font-size: 0.78rem;
+}
+
+.verify-doc-preview {
+    margin-top: 20px;
+    width: 100%;
+    overflow-x: auto;
+    padding: 2px;
+}
+
+/* مودال فاکتور ادمین */
+.app .modal--invoice {
+    max-width: 920px;
+    width: min(920px, 96vw);
+}
+
+.app .invoice-print {
+    padding: 0;
+}
+
+.invoice-modal-actions {
+    margin-top: 16px;
 }
 
 @media print {
-    .invoice-stamp {
-        border-top-color: #9ca3af;
+    body.printing-invoice-doc .verify-invoice {
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
     }
 
-    .invoice-stamp-note {
-        color: #4b5563;
+    body.printing-invoice-doc .verify-invoice > *:not(.verify-doc-preview),
+    body.printing-invoice-doc .verify-doc-preview .no-print {
+        display: none !important;
+    }
+
+    body.printing-invoice-doc .verify-doc-preview {
+        margin: 0 !important;
+        overflow: visible !important;
     }
 }
