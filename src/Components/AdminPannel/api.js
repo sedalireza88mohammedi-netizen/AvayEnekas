@@ -35,12 +35,12 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const REQUEST_TIMEOUT_MS = 15000;
 
 async function request(path, options = {}, allowRefresh = true) {
-  const { headers: extraHeaders, signal: externalSignal, ...rest } = options;
+  const { headers: extraHeaders, signal: externalSignal, noAuth, ...rest } = options;
   const method = (rest.method || "GET").toUpperCase();
 
   const buildInit = () => {
     const headers = { ...(extraHeaders || {}) };
-    const token = getAccessToken();
+    const token = noAuth ? null : getAccessToken();
     if (token) headers.Authorization = "Bearer " + token;
 
     let signal = externalSignal;
@@ -79,7 +79,7 @@ async function request(path, options = {}, allowRefresh = true) {
     }
   }
 
-  if (res.status === 401 && allowRefresh && getRefreshToken()) {
+  if (!noAuth && res.status === 401 && allowRefresh && getRefreshToken()) {
     const refreshed = await refreshAccessToken(API_BASE_URL);
     if (refreshed) {
       return request(path, options, false);
@@ -298,6 +298,34 @@ export async function fetchCustomers() {
 
 export async function fetchCustomerDetail(id) {
   return request("/customers/" + id);
+}
+
+/**
+ * اطلاعات کامل پروفایل مشتری (نام، تاریخ تولد، کد ملی، جنسیت، ایمیل، آواتار).
+ * بک‌اند مسیر /me?phone= را بدون نیاز به توکن کاربر برمی‌گرداند؛ اگر توکن ادمین فرستاده شود
+ * پروفایل خود ادمین برمی‌گردد، بنابراین این درخواست عمداً بدون Authorization ارسال می‌شود.
+ */
+export async function fetchCustomerGlobalProfile(phone) {
+  if (!phone) return null;
+  try {
+    const data = await request("/me?phone=" + encodeURIComponent(phone), { noAuth: true });
+    if (!data) return null;
+    if (data.Number && String(data.Number) !== String(phone)) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+/** آدرس‌های ثبت‌شدهٔ یک مشتری با شماره تلفن (برای پشتیبان‌گیری وقتی جزئیات مشتری در دسترس نیست) */
+export async function fetchCustomerAddressesByPhone(phone) {
+  if (!phone) return [];
+  try {
+    const data = await request("/addresses?phone=" + encodeURIComponent(phone), { noAuth: true });
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
 }
 
 /** مسدود/رفع مسدود کردن مشتری (ورود او با OTP هم مسدود می‌شود) */

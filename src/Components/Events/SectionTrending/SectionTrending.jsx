@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronLeft, Package, TrendingUp } from "lucide-react";
 import { fetchProducts } from "../../../api";
@@ -22,13 +22,16 @@ const toPersianDigits = (num) => {
 const formatPrice = (price) =>
   price.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
+// آخرین محصولات این بخش تا برگشت به صفحه بدون اسکلت و تأخیر نمایش داده شود
+let cachedSectionProducts = null;
+
 export default function SectionTrending() {
   usePageMeta({
     title: SECTION_TITLE + " | آوای انعکاس",
     description: SECTION_DESCRIPTION,
   });
 
-  const [products, setProducts] = useState(null);
+  const [products, setProducts] = useState(cachedSectionProducts);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -36,7 +39,9 @@ export default function SectionTrending() {
     fetchProducts({ section: SECTION_KEY, limit: 100 })
       .then((data) => {
         if (!active) return;
-        setProducts(Array.isArray(data) ? data : []);
+        const list = Array.isArray(data) ? data : [];
+        cachedSectionProducts = list;
+        setProducts(list);
         setError("");
       })
       .catch(() => {
@@ -108,13 +113,13 @@ export default function SectionTrending() {
 
         {!loading && !error && items.length > 0 && (
           <div className="SectionTrending__grid">
-            {items.map((product) => (
+            {items.map((product, index) => (
               <article key={product.id} className="SectionTrending__card">
                 <Link className="SectionTrending__media" to={"/Product/" + product.id}>
                   <SafeImg
                     src={product.image}
                     alt={product.title}
-                    loading="eager"
+                    loading={index < 6 ? "eager" : "lazy"}
                     width="320"
                     height="320"
                   />

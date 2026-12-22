@@ -9,6 +9,9 @@ import { FavButton, AddToCartBtn } from '../ProductActions';
 
 const DRAG_THRESHOLD = 20;
 
+// آخرین محصولات دریافت‌شده تا هنگام برگشت به صفحه اصلی، اسلایدر فوراً پر نمایش داده شود
+let amazingProductsCache = null;
+
 const toPersianDigits = (num) => {
   const farsiDigits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
   return num.toString().replace(/\d/g, (x) => farsiDigits[x]);
@@ -41,7 +44,7 @@ const ProductCard = ({ product, onDrag }) => {
           src={product.image}
           alt={product.title}
           draggable="false"
-          loading="eager"
+          loading="lazy"
           width="200"
           height="200"
         />
@@ -156,12 +159,16 @@ export default function EmperiseveSwiper() {
     if (swiperRef.current) swiperRef.current.scrollBy({ left: amount, behavior: 'smooth' });
   };
 
-  const [products, setProducts] = useState(null);
+  const [products, setProducts] = useState(() => amazingProductsCache);
 
   useEffect(() => {
     let mounted = true;
     fetchSectionSliderProducts("amazing", 12)
-      .then((data) => { if (mounted) setProducts(data); })
+      .then((data) => {
+        const list = Array.isArray(data) ? data : [];
+        amazingProductsCache = list;
+        if (mounted) setProducts(list);
+      })
       .catch(() => { if (mounted) setProducts([]); });
     return () => { mounted = false; };
   }, []);

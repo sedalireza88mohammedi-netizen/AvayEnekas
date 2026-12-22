@@ -31,6 +31,7 @@ import {
   fetchProductVariants, createProductVariant, updateProductVariant, deleteProductVariant,
   fetchOrders, updateOrderStatus, updateOrderAdmin,
   fetchCustomers, setCustomerBlocked, deleteCustomer, fetchCustomerDetail,
+  fetchCustomerGlobalProfile, fetchCustomerAddressesByPhone,
   fetchPopularSearchesAdmin, createPopularSearch, updatePopularSearch, deletePopularSearch,
   fetchArticles, createArticle, updateArticle, deleteArticle,
   fetchAdminMessages, sendAdminMessage, deleteAdminMessage,
@@ -56,6 +57,17 @@ const CategoryShareChart = lazy(() => import("./ReportsCharts").then((m) => ({ d
 
 function ChartFallback() {
   return <p className="empty-row">در حال بارگذاری نمودار…</p>;
+}
+
+/* کش سطح ماژول پنل: با برگشت به پنل از صفحه‌های دیگر، اطلاعات بلافاصله نمایش داده می‌شود
+   و در پس‌زمینه تازه‌سازی می‌شود (بدون صفحهٔ انتظار تمام‌صفحه). */
+let adminDataCache = null;
+
+function genderLabel(value) {
+  const raw = String(value || "").trim().toLowerCase();
+  if (raw === "male" || raw === "مرد" || raw === "آقا") return "مرد";
+  if (raw === "female" || raw === "زن" || raw === "خانم") return "زن";
+  return value || "ثبت نشده";
 }
 
 function AdminLoginForm({ onLoginSuccess }) {
@@ -1694,7 +1706,7 @@ function Orders({ orders, onUpdateStatus, onUpdateOrder, initialStatusFilter, se
 /* مدیریت مشتریان: مسدود/رفع مسدود و حذف حساب.                            */
 /* حذف، فقط حساب و داده‌های شخصی را پاک می‌کند و سوابق سفارش حفظ می‌شود.  */
 
-function Customers({ customers, onBlockToggle, onDelete }) {
+function Customers({ customers, orders = [], onBlockToggle, onDelete }) {
   const [search, setSearch] = useState("");
   const [detail, setDetail] = useState(null);
   const [busyId, setBusyId] = useState(null);
@@ -1707,7 +1719,7 @@ function Customers({ customers, onBlockToggle, onDelete }) {
     const q = search.trim();
     if (!q) return customers;
     return customers.filter(
-      (c) => (c.name || "").includes(q) || (c.phone || "").includes(q),
+      (c) => (c.name || "").includes(q) || (c.phone || "").includes(q) || (c.email || "").includes(q),
     );
   }, [customers, search]);
 
@@ -1715,8 +1727,36 @@ function Customers({ customers, onBlockToggle, onDelete }) {
     setDetail(customer);
     setProfile(null);
     setProfileLoading(true);
+    setError("");
     try {
-      setProfile(await fetchCustomerDetail(customer.id));
+      const [detailResult, globalResult] = await Promise.allSettled([
+        fetchCustomerDetail(customer.id),
+        fetchCustomerGlobalProfile(customer.phone),
+      ]);
+      const detailRaw = detailResult.status === "fulfilled" ? detailResult.value : null;
+      const serverCustomer = detailRaw && detailRaw.customer ? detailRaw.customer : null;
+      const globalProfile = globalResult.status === "fulfilled" ? globalResult.value : null;
+
+      let addresses = Array.isArray(detailRaw && detailRaw.addresses) ? detailRaw.addresses : [];
+      if (addresses.length === 0 && customer.phone) {
+        addresses = await fetchCustomerAddressesByPhone(customer.phone);
+      }
+
+      let orderList = Array.isArray(detailRaw && detailRaw.orders) ? detailRaw.orders : [];
+      if (orderList.length === 0) {
+        orderList = (orders || []).filter((o) => {
+          if (o.userId != null && Number(o.userId) === Number(customer.id)) return true;
+          if (o.phone && customer.phone && String(o.phone) === String(customer.phone)) return true;
+          return false;
+        });
+      }
+
+      setProfile({
+        customer: { ...customer, ...(serverCustomer || {}) },
+        detail: globalProfile || {},
+        addresses,
+        orders: orderList,
+      });
     } catch (err) {
       setError(faError(err, "دریافت جزئیات مشتری ناموفق بود"));
     } finally {
@@ -1857,44 +1897,94 @@ function Customers({ customers, onBlockToggle, onDelete }) {
               </span>
             </div>
           </div>
-          {profileLoading && <p className="muted small"><RefreshCw size={13} className="spin" /> در حال دریافت سوابق...</p>}
+          {profileLoading && <p className="muted small"><RefreshCw size={13} className="spin" /> در حال دریافت اطلاعات کامل مشتری...</p>}
 
-          {profile && (
-            <>
-              <h3 className="section-title">آدرس‌های ثبت‌شده</h3>
-              <div className="stack" style={{ gap: 8 }}>
-                {(profile.addresses || []).map((address) => (
-                  <div key={address.id} className="variant-row">
-                    <div className="variant-body">
-                      <p className="bold small">{address.title}{address.is_default ? " (پیش‌فرض)" : ""}</p>
-                      <p className="muted small">{address.province} {address.city} — {address.address}</p>
+          {profile && (() => {
+            const info = profile.customer || detail;
+            const extra = profile.detail || {};
+            const fullName = extra.NameAndFamily || info.name || "ثبت نشده";
+            const email = extra.Email || info.email || "ثبت نشده";
+            const birthDate = extra.BirthDate || info.birth_date || "ثبت نشده";
+            const nationalCode = extra.IdCard || info.national_code || "ثبت نشده";
+            const gender = genderLabel(extra.gender || info.gender);
+            const avatar = extra.avatar || info.avatar || "";
+            const addresses = profile.addresses || [];
+            const orderList = profile.orders || [];
+            return (
+              <>
+                <h3 className="section-title">اطلاعات کامل پروفایل مشتری</h3>
+                <div className="detail-list">
+                  {avatar && (
+                    <div className="detail-row">
+                      <span className="muted">تصویر پروفایل</span>
+                      <img src={avatar} alt={fullName} className="customer-avatar customer-avatar--lg" style={{ width: 48, height: 48, objectFit: "cover" }} />
                     </div>
+                  )}
+                  <div className="detail-row"><span className="muted"><Users size={14} /> نام و نام خانوادگی</span><span>{fullName}</span></div>
+                  <div className="detail-row"><span className="muted"><Phone size={14} /> شماره تماس</span><span className="mono">{info.phone || detail.phone || "ثبت نشده"}</span></div>
+                  <div className="detail-row"><span className="muted"><Mail size={14} /> ایمیل</span><span className="mono small">{email}</span></div>
+                  <div className="detail-row"><span className="muted"><Calendar size={14} /> تاریخ تولد</span><span className="mono">{birthDate}</span></div>
+                  <div className="detail-row"><span className="muted"><ShieldCheck size={14} /> کد ملی</span><span className="mono">{nationalCode}</span></div>
+                  <div className="detail-row"><span className="muted"><Users size={14} /> جنسیت</span><span>{gender}</span></div>
+                  <div className="detail-row"><span className="muted"><Package2 size={14} /> تعداد سفارش</span><span className="mono bold">{num(info.orders ?? detail.orders)}</span></div>
+                  <div className="detail-row"><span className="muted"><DollarSign size={14} /> مجموع خرید</span><span className="mono bold">{toman(info.spent ?? detail.spent)}</span></div>
+                  <div className="detail-row">
+                    <span className="muted"><AlertTriangle size={14} /> وضعیت حساب</span>
+                    <span className={(info.is_blocked ?? detail.is_blocked) ? "badge badge--danger" : "badge badge--success"}>
+                      {(info.is_blocked ?? detail.is_blocked) ? "مسدود — ورود بسته است" : "فعال"}
+                    </span>
                   </div>
-                ))}
-                {(profile.addresses || []).length === 0 && <p className="muted small">آدرسی ثبت نشده است.</p>}
-              </div>
+                </div>
 
-              <h3 className="section-title">آخرین سفارش‌ها</h3>
-              <div className="table-scroll">
-                <table className="data-table">
-                  <thead><tr><th>شماره</th><th>تاریخ</th><th>مبلغ</th><th>وضعیت</th></tr></thead>
-                  <tbody>
-                    {(profile.orders || []).slice(0, 5).map((order) => (
-                      <tr key={order.id}>
-                        <td className="mono bold small">{order.id}</td>
-                        <td className="mono muted small">{order.date}</td>
-                        <td className="mono small">{toman(order.total)}</td>
-                        <td><Badge status={order.status} /></td>
-                      </tr>
-                    ))}
-                    {(profile.orders || []).length === 0 && (
-                      <tr><td colSpan={4} className="empty-row">سفارشی ثبت نشده است</td></tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
+                <h3 className="section-title">آدرس‌های ثبت‌شده</h3>
+                <div className="stack" style={{ gap: 8 }}>
+                  {addresses.map((address, index) => (
+                    <div key={address.id ?? index} className="variant-row">
+                      <div className="variant-body">
+                        <p className="bold small">
+                          {address.title || "آدرس"}
+                          {address.is_default ? " (پیش‌فرض)" : ""}
+                          {address.recipient_name ? ` — گیرنده: ${address.recipient_name}` : ""}
+                        </p>
+                        {(address.province || address.city) && (
+                          <p className="muted small">{address.province || ""} {address.city || ""}</p>
+                        )}
+                        <p className="muted small">{address.address || "—"}</p>
+                        {(address.unit || address.postal_code || address.recipient_phone) && (
+                          <p className="muted small">
+                            {address.recipient_phone ? `تلفن گیرنده: ${address.recipient_phone}` : ""}
+                            {address.unit ? ` · واحد: ${address.unit}` : ""}
+                            {address.postal_code ? ` · کدپستی: ${address.postal_code}` : ""}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  {addresses.length === 0 && <p className="muted small">آدرسی ثبت نشده است.</p>}
+                </div>
+
+                <h3 className="section-title">سفارش‌های مشتری</h3>
+                <div className="table-scroll">
+                  <table className="data-table">
+                    <thead><tr><th>شماره</th><th>تاریخ</th><th>مبلغ</th><th>وضعیت</th></tr></thead>
+                    <tbody>
+                      {orderList.slice(0, 10).map((order) => (
+                        <tr key={order.id}>
+                          <td className="mono bold small">{order.id}</td>
+                          <td className="mono muted small">{order.date}</td>
+                          <td className="mono small">{toman(order.total)}</td>
+                          <td><Badge status={order.status} /></td>
+                        </tr>
+                      ))}
+                      {orderList.length === 0 && (
+                        <tr><td colSpan={4} className="empty-row">سفارشی ثبت نشده است</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            );
+          })()}
 
           <div className="modal-actions">
             <button
@@ -3303,35 +3393,58 @@ function ReviewsManager({ reviews, onDelete, onUpdate }) {
 /* ============================== MAIN APP ============================== */
 
 export default function AdminPanel() {
+  const hasToken = Boolean(getAccessToken());
+  const cached = hasToken ? adminDataCache : null;
+
   const [activeTab, setActiveTab] = useState("dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  const [authState, setAuthState] = useState("checking"); // checking | guest | admin
+  const [authState, setAuthState] = useState(() => {
+    if (!hasToken) return "guest";
+    return cached ? "admin" : "checking";
+  }); // checking | guest | admin
   const [admin, setAdmin] = useState(null);
   const [loggingOut, setLoggingOut] = useState(false);
 
-  const [products, setProducts] = useState([]);
-  const [orders, setOrders] = useState([]);
+  const [products, setProducts] = useState(cached?.products || []);
+  const [orders, setOrders] = useState(cached?.orders || []);
   const [ordersFilterSeed, setOrdersFilterSeed] = useState("همه");
-  const [customers, setCustomers] = useState([]);
-  const [articles, setArticles] = useState([]);
-  const [popularSearches, setPopularSearches] = useState([]);
-  const [messages, setMessages] = useState([]);
-  const [sliders, setSliders] = useState([]);
-  const [sectionSliders, setSectionSliders] = useState([]);
-  const [categorySlides, setCategorySlides] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [reviews, setReviews] = useState([]);
-  const [metrics, setMetrics] = useState(null);
-  const [settings, setSettings] = useState(null);
+  const [customers, setCustomers] = useState(cached?.customers || []);
+  const [articles, setArticles] = useState(cached?.articles || []);
+  const [popularSearches, setPopularSearches] = useState(cached?.popularSearches || []);
+  const [messages, setMessages] = useState(cached?.messages || []);
+  const [sliders, setSliders] = useState(cached?.sliders || []);
+  const [sectionSliders, setSectionSliders] = useState(cached?.sectionSliders || []);
+  const [categorySlides, setCategorySlides] = useState(cached?.categorySlides || []);
+  const [categories, setCategories] = useState(cached?.categories || []);
+  const [reviews, setReviews] = useState(cached?.reviews || []);
+  const [metrics, setMetrics] = useState(cached?.metrics || null);
+  const [settings, setSettings] = useState(cached?.settings || null);
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => hasToken && !cached);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [loadWarnings, setLoadWarnings] = useState([]);
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  // همگام‌سازی کش سطح ماژول با آخرین وضعیت (پس از هر تغییر در پنل)
+  useEffect(() => {
+    if (authState !== "admin") return;
+    adminDataCache = {
+      products, orders, customers, articles, messages, sliders, sectionSliders,
+      categorySlides, categories, reviews, popularSearches, metrics, settings,
+    };
+  }, [
+    authState, products, orders, customers, articles, messages, sliders, sectionSliders,
+    categorySlides, categories, reviews, popularSearches, metrics, settings,
+  ]);
+
+  const loadAll = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+    } else {
+      setRefreshing(true);
+    }
     setLoadError("");
     setLoadWarnings([]);
 
@@ -3388,6 +3501,7 @@ export default function AdminPanel() {
       setLoadWarnings(warnings);
     }
     setLoading(false);
+    setRefreshing(false);
   }, []);
 
   useEffect(() => {
@@ -3395,28 +3509,38 @@ export default function AdminPanel() {
     const token = getAccessToken();
 
     if (!token) {
+      adminDataCache = null;
       setAuthState("guest");
       setLoading(false);
       return () => { active = false; };
     }
+
+    // اگر کش درون‌حافظه‌ای داریم، صفحه فوراً بدون صفحهٔ انتظار نمایش داده می‌شود و داده‌ها در پس‌زمینه تازه می‌شوند
+    const hasCache = Boolean(adminDataCache);
 
     fetchAdminMe()
       .then((data) => {
         if (!active) return;
         setAdmin(data);
         setAuthState("admin");
-        loadAll();
+        loadAll(hasCache);
       })
       .catch((err) => {
         if (!active) return;
         if (err && (err.unauthorized || err.status === 401 || err.status === 403)) {
           clearAuth();
+          adminDataCache = null;
           setAuthState("guest");
           setLoading(false);
+          setRefreshing(false);
         } else {
           setAuthState("admin");
-          setLoadError(faError(err, "بررسی دسترسی مدیر ممکن نشد"));
-          setLoading(false);
+          if (!hasCache) {
+            setLoadError(faError(err, "بررسی دسترسی مدیر ممکن نشد"));
+            setLoading(false);
+          } else {
+            setRefreshing(false);
+          }
         }
       });
 
@@ -3438,7 +3562,9 @@ export default function AdminPanel() {
     try {
       await logoutAdmin();
     } finally {
+      adminDataCache = null;
       setAdmin(null);
+      setRefreshing(false);
       setAuthState("guest");
       setLoggingOut(false);
       setActiveTab("dashboard");
@@ -3645,7 +3771,7 @@ export default function AdminPanel() {
   if (loadError && products.length === 0 && orders.length === 0) {
     return (
       <div className="app" dir="rtl" lang="fa">
-        <FullScreenState kind="error" message={loadError} onRetry={loadAll} />
+        <FullScreenState kind="error" message={loadError} onRetry={() => loadAll(false)} />
       </div>
     );
   }
@@ -3735,6 +3861,16 @@ export default function AdminPanel() {
               <h1>{NAV.find((n) => n.key === activeTab)?.label}</h1>
             </div>
             <div className="topbar-actions">
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="تازه‌سازی اطلاعات پنل"
+                title={refreshing ? "در حال تازه‌سازی..." : "تازه‌سازی اطلاعات"}
+                onClick={() => loadAll(true)}
+                disabled={refreshing}
+              >
+                <RefreshCw size={16} className={refreshing ? "spin" : ""} aria-hidden="true" />
+              </button>
               <button type="button" className="icon-btn" aria-label="اعلان‌ها" onClick={() => selectTab("reviews")} title="موارد نیازمند بررسی">
                 <Bell size={17} aria-hidden="true" />
                 {alertsCount > 0 && <span className="notif-dot" aria-hidden="true" />}
@@ -3761,7 +3897,7 @@ export default function AdminPanel() {
                 <span>
                   این بخش‌ها بارگذاری نشدند: {loadWarnings.join("، ")}
                 </span>
-                <button type="button" className="link-btn" onClick={loadAll}>تلاش مجدد</button>
+                <button type="button" className="link-btn" onClick={() => loadAll(false)}>تلاش مجدد</button>
               </div>
             )}
 

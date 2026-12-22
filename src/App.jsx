@@ -6,21 +6,24 @@ import ContactUs from './Components/ContactUs/ContactUs';
 import ErrorBoundary from './ErrorBoundary';
 import { useNoIndex } from './useSeo';
 import { lazyWithRetry } from './lazyWithRetry';
+import { ROUTE_IMPORTS, preloadAllRoutes } from './routePreload';
 
-const Home = lazyWithRetry(() => import('./Components/Home/Home'));
-const LogIn = lazyWithRetry(() => import('./LoggIn/Login'));
-const AllProductList = lazyWithRetry(() => import('./Components/AllProductList/AllProductList'));
-const Cart = lazyWithRetry(() => import('./Components/Cart/Cart'));
-const Profile = lazyWithRetry(() => import('./Components/Profile/Profile'));
-const AdminPanel = lazyWithRetry(() => import('./Components/AdminPannel/AdminPannel'));
-const ProductDeatelse = lazyWithRetry(() => import('./Components/ProductDeatelse/ProductDeatelse'));
-const ArticleDeatelse = lazyWithRetry(() => import('./Components/Articles/ArticleDeatelse'));
-const VerifyInvoice = lazyWithRetry(() => import('./Components/Invoice/VerifyInvoice'));
-const CategoriesPage = lazyWithRetry(() => import('./Components/Categories/Categories'));
-const SectionAmazing = lazyWithRetry(() => import('./Components/Events/SectionAmazing/SectionAmazing'));
-const SectionPopular = lazyWithRetry(() => import('./Components/Events/SectionPopular/SectionPopular'));
-const SectionTrending = lazyWithRetry(() => import('./Components/Events/SectionTrending/SectionTrending'));
-const SectionBestSeller = lazyWithRetry(() => import('./Components/Events/SectionBestSeller/SectionBestSeller'));
+const Home = lazyWithRetry(ROUTE_IMPORTS.home);
+const LogIn = lazyWithRetry(ROUTE_IMPORTS.login);
+const AllProductList = lazyWithRetry(ROUTE_IMPORTS.products);
+const Cart = lazyWithRetry(ROUTE_IMPORTS.cart);
+const Profile = lazyWithRetry(ROUTE_IMPORTS.profile);
+const AdminPanel = lazyWithRetry(ROUTE_IMPORTS.admin);
+const ProductDeatelse = lazyWithRetry(ROUTE_IMPORTS.product);
+const ArticleDeatelse = lazyWithRetry(ROUTE_IMPORTS.article);
+const VerifyInvoice = lazyWithRetry(ROUTE_IMPORTS.verifyInvoice);
+const CategoriesPage = lazyWithRetry(ROUTE_IMPORTS.categories);
+const SectionAmazing = lazyWithRetry(ROUTE_IMPORTS.amazing);
+const SectionPopular = lazyWithRetry(ROUTE_IMPORTS.popular);
+const SectionTrending = lazyWithRetry(ROUTE_IMPORTS.trending);
+const SectionBestSeller = lazyWithRetry(ROUTE_IMPORTS.bestSeller);
+
+// ContactUs به‌صورت مستقیم import شده و نیازی به lazy ندارد
 
 
 function ScrollToTop() {
@@ -35,13 +38,18 @@ function App() {
   const location = useLocation();
   const path = location.pathname.toLowerCase();
 
-  // صفحاتی که نه منو و نه فوتر می‌خواهند
+  // پیش‌بارگذاری تنبل صفحه‌ها در زمان بیکاری برای جابه‌جایی فوری
+  useEffect(() => {
+    preloadAllRoutes();
+  }, []);
+
+  // صفحات بدون هدر و فوتر (ورود و پنل ادمین)
   const barePaths = ['/login', '/admin'];
   const hideChrome = barePaths.some((p) => path.startsWith(p));
 
   const isCart = path === '/cart';
 
-  // سبد، پروفایل، ورود و پنل مدیریت نباید در گوگل ایندکس شوند
+  // صفحه‌های خصوصی نباید در گوگل ایندکس شوند
   const isPrivate = ['/cart', '/profile', '/login', '/adminpannel'].some((p) => path.startsWith(p));
   useNoIndex(isPrivate);
 
@@ -214,27 +222,15 @@ function App() {
         />
         <Route
           path="/ContactUs"
-          element={
-            <Suspense fallback={<div className="page-loader" />}>
-              <ContactUs />
-            </Suspense>
-          }
+          element={<ContactUs />}
         />
         <Route
           path="/contact"
-          element={
-            <Suspense fallback={<div className="page-loader" />}>
-              <ContactUs />
-            </Suspense>
-          }
+          element={<ContactUs />}
         />
         <Route
           path="/Contact"
-          element={
-            <Suspense fallback={<div className="page-loader" />}>
-              <ContactUs />
-            </Suspense>
-          }
+          element={<ContactUs />}
         />
         <Route
           path="/VerifyInvoice/:code"

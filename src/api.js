@@ -148,6 +148,47 @@ async function request(path, options = {}) {
   return contentType.includes("application/json") ? res.json() : null;
 }
 
+/* ------------------------------ GET cache (instant navigation) ------------------------------ */
+/**
+ * کش کوتاه‌مدت پاسخ‌های GET عمومی (محصولات، دسته‌بندی‌ها، اسلایدرها، دیدگاه‌ها و ...)
+ * تا جابه‌جایی بین صفحه‌ها بدون انتظار برای شبکه و بدون درخواست تکراری انجام شود.
+ * داده‌های حساب کاربری (سبد، پروفایل، سفارش‌ها، پیام‌ها) هرگز اینجا کش نمی‌شوند.
+ */
+const responseCache = new Map();
+const inflightRequests = new Map();
+
+export function invalidateApiCache(prefix = "") {
+  if (!prefix) {
+    responseCache.clear();
+    inflightRequests.clear();
+    return;
+  }
+  for (const key of [...responseCache.keys()]) {
+    if (key.includes(prefix)) responseCache.delete(key);
+  }
+  for (const key of [...inflightRequests.keys()]) {
+    if (key.includes(prefix)) inflightRequests.delete(key);
+  }
+}
+
+async function cachedRequest(path, options = {}, ttlMs = 60_000) {
+  const key = (options.auth === false ? "g:" : "a:") + path;
+  const now = Date.now();
+  const hit = responseCache.get(key);
+  if (hit && hit.expires > now) return hit.data;
+  if (inflightRequests.has(key)) return inflightRequests.get(key);
+  const promise = request(path, options)
+    .then((data) => {
+      responseCache.set(key, { data, expires: Date.now() + ttlMs });
+      return data;
+    })
+    .finally(() => {
+      inflightRequests.delete(key);
+    });
+  inflightRequests.set(key, promise);
+  return promise;
+}
+
 /* ------------------------------ products ------------------------------ */
 
 /**
@@ -217,26 +258,26 @@ export async function fetchProducts(params = {}) {
   if (params.sort) query.set("sort", params.sort);
   if (params.limit) query.set("limit", String(params.limit));
   const qs = query.toString();
-  const data = await request("/products" + (qs ? "?" + qs : ""));
+  const data = await cachedRequest("/products" + (qs ? "?" + qs : ""), {}, 120_000);
   const list = Array.isArray(data) ? data : (data && Array.isArray(data.results) ? data.results : []);
   return list.map(mapProduct);
 }
 
 export async function fetchProduct(id) {
-  const data = await request("/products/" + id);
+  const data = await cachedRequest("/products/" + id, {}, 60_000);
   return data ? mapProduct(data) : null;
 }
 
 export async function fetchCategories() {
   // درخت کامل دسته‌های اصلی: شامل id، نام، ترتیب و زیردسته‌ها برای مگامنو
-  const data = await request("/categories?full=true&parent_only=true");
+  const data = await cachedRequest("/categories?full=true&parent_only=true", {}, 300_000);
   return Array.isArray(data) ? data : [];
 }
 
 /* ------------------------------ search suggestions ------------------------------ */
 
 export async function fetchPopularSearches(limit = 10) {
-  const data = await request("/popular-searches?limit=" + limit);
+  const data = await cachedRequest("/popular-searches?limit=" + limit, {}, 60_000);
   return Array.isArray(data) ? data : [];
 }
 
@@ -248,12 +289,40 @@ export async function recordSearch(term) {
 /* ------------------------------ reviews ------------------------------ */
 
 export async function fetchProductReviews(productId) {
-  const data = await request("/products/" + productId + "/reviews");
-  return data || { count: 0, results: [] };
+  const data = await cachedRequest("/products/" + productId + "/reviews", {}, 30_000);
+  // سازگاری با هر دو ساختار بک‌اند:
+  // جدید: { average_rating, total_reviews, distribution, reviews: [...] }
+  // قدیمی: { count, results: [...] }
+  if (Array.isArray(data)) {
+    return { results: data, count: data.length, average: null };
+  }
+  if (!data || typeof data !== "object") {
+    return { results: [], count: 0, average: null };
+  }
+  const results = Array.isArray(data.reviews)
+    ? data.reviews
+    : Array.isArray(data.results)
+      ? data.results
+      : [];
+  const count = Number(data.total_reviews ?? data.count);
+  const average = Number(data.average_rating);
+  return {
+    results,
+    count: Number.isFinite(count) ? count : results.length,
+    average: Number.isFinite(average) && data.average_rating !== null && data.average_rating !== undefined
+      ? average
+      : null,
+  };
 }
 
 export async function addProductReview(productId, payload) {
-  return request("/products/" + productId + "/reviews", { method: "POST", body: payload });
+  const body = { ...payload };
+  // بک‌اند جدید نام نویسنده را user_name و بک‌اند قدیمی name می‌خواند
+  if (body.name && !body.user_name) body.user_name = body.name;
+  if (body.user_name && !body.name) body.name = body.user_name;
+  const result = await request("/products/" + productId + "/reviews", { method: "POST", body });
+  invalidateApiCache("/products");
+  return result;
 }
 
 /* ------------------------------ articles ------------------------------ */
@@ -276,12 +345,12 @@ function mapArticle(a) {
 }
 
 export async function fetchArticles() {
-  const data = await request("/articles");
+  const data = await cachedRequest("/articles", {}, 180_000);
   return Array.isArray(data) ? data.map(mapArticle) : [];
 }
 
 export async function fetchArticle(id) {
-  const data = await request("/articles/" + id);
+  const data = await cachedRequest("/articles/" + id, {}, 180_000);
   return data ? mapArticle(data) : null;
 }
 
@@ -341,7 +410,7 @@ export async function getMyOrders() {
 /** اطلاعات عمومی فروشگاه برای سربرگ فاکتور و صفحات عمومی */
 export async function getSiteSettings() {
   try {
-    return (await request("/site-settings", { guest: true })) || null;
+    return (await cachedRequest("/site-settings", { guest: true }, 300_000)) || null;
   } catch {
     return null;
   }
@@ -370,18 +439,18 @@ export async function removeFavorite(productId) {
 }
 
 export async function fetchHomeSliders() {
-  const data = await request("/home/sliders?active=1");
+  const data = await cachedRequest("/home/sliders?active=1", {}, 180_000);
   return Array.isArray(data) ? data : [];
 }
 
 export async function fetchHomeCategorySlides() {
-  const data = await request("/home/category-slides?active=1");
+  const data = await cachedRequest("/home/category-slides?active=1", {}, 180_000);
   return Array.isArray(data) ? data : [];
 }
 
 export async function fetchSectionSliders(section) {
   const query = "/section-sliders" + (section ? "?section=" + encodeURIComponent(section) : "");
-  const data = await request(query);
+  const data = await cachedRequest(query, {}, 120_000);
   return Array.isArray(data) ? data : [];
 }
 

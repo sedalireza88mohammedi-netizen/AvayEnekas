@@ -5,9 +5,10 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBars, faBell, faBurst, faCartShopping, faClockRotateLeft, faFire, faHeart, faHome, faSearch, faSun, faTrash, faUser, faUserTie } from '@fortawesome/free-solid-svg-icons';
 import { isLoggedIn as checkLogin } from '../../auth';
 import { useAuthSync } from '../../useSeo';
-import { fetchProducts, fetchPopularSearches, fetchCategories, getProfile } from '../../api';
+import { fetchProducts, fetchPopularSearches, fetchCategories, fetchSectionSliderProducts, getProfile } from '../../api';
 import { getSearchHistory, saveSearch, clearSearchHistory } from '../../searchHistory';
 import { useCartStore } from '../../cartStore';
+import { preloadRoute } from '../../routePreload';
 import SafeImg from '../../SafeImg';
 
 const CATEGORY_DATA = {
@@ -99,6 +100,27 @@ const CURATED_SUBGROUPS_INDEX = new Map(
   Object.keys(CURATED_SUBGROUPS).map((name) => [normalizeCategoryName(name), CURATED_SUBGROUPS[name]])
 );
 
+const CATEGORY_KEYWORDS = [
+  { test: /کابل|اتصال/, items: ["کابل XLR", "کابل TRS", "کابل اسپیکر", "کابل رابط", "کابل HDMI", "کابل برق", "آداپتور و داینامیک"] },
+  { test: /پایه/, items: ["پایه باند", "پایه اسپیکر", "پایه میکسر", "استند و براکت"] },
+  { test: /میکسر/, items: ["میکسر دیجیتال", "میکسر آنالوگ", "پاور میکسر", "میکسر رومیزی"] },
+  { test: /میکروفون/, items: ["میکروفون دستی", "میکروفون یقه‌ای", "میکروفون هدمیک", "میکروفون استودیویی", "میکروفون بی‌سیم", "میکروفون حرفه‌ای"] },
+  { test: /هدفون|مانیتورینگ/, items: ["هدفون بی‌سیم", "هدفون با سیم", "هدفون مانیتورینگ", "هدفون استودیویی", "هدست گیمینگ", "هندزفری و ایرپاد", "هدست حرفه‌ای"] },
+  { test: /اسپیکر|باند|بلندگو/, items: ["بلندگو اکتیو", "بلندگو پسیو", "ساب ووفر", "اسپیکر مانیتور", "اسپیکر دیواری", "اسپیکر سقفی", "اسپیکر ستونی", "اسپیکر شیپوری و هورن"] },
+  { test: /آمپلی|پاور/, items: ["آمپلی فایر اهمی", "آمپلی فایر ولتی و اهمی", "آمپلی فایر پیجینگ", "آمپلی فایر تیوبی", "اکو آمپلی فایر"] },
+  { test: /استودیو|پادکست|ضبط/, items: ["میکروفون استودیویی", "اسپیکر مانیتور", "هدفون استودیویی", "تجهیزات ضبط و پادکست", "پایه و آویز استودیویی"] },
+  { test: /نورپردازی|افکت|صحنه/, items: ["نورپردازی صحنه", "افکت و دود", "پروژکتور و گوبو", "استروب و لیزر"] },
+  { test: /پیجینگ|صوت عمومی/, items: ["تقویت‌کننده پیجینگ", "بلندگو سقفی", "میکروفون پیجینگ", "زون و کنترلر"] },
+];
+
+const curatedSubgroupsFor = (name) => {
+  const normalized = normalizeCategoryName(name);
+  const byName = CURATED_SUBGROUPS_INDEX.get(normalized);
+  if (byName) return byName;
+  const match = CATEGORY_KEYWORDS.find((entry) => entry.test.test(normalized));
+  return match ? match.items : [];
+};
+
 const toPersianDigits = (num) =>
   num.toString().replace(/\d/g, (x) => '۰۱۲۳۴۵۶۷۸۹'[x]);
 
@@ -109,7 +131,8 @@ function Menu({ isCart }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
-  const [activeCategory, setActiveCategory] = useState("Band");
+  const [activeCategory, setActiveCategory] = useState("__all__");
+  const closeTimer = useRef(null);
   const [isScrolledDown, setIsScrolledDown] = useState(false); // برای سایه‌ی هدر
   const [navHidden, setNavHidden] = useState(false); // برای باز/بسته شدن ردیف دسته‌بندی‌ها
   const [query, setQuery] = useState("");
@@ -176,7 +199,7 @@ function Menu({ isCart }) {
             .filter(Boolean);
           const subgroups = dbSubgroups.length
             ? dbSubgroups
-            : CURATED_SUBGROUPS_INDEX.get(normalizeCategoryName(c.name)) || [];
+            : curatedSubgroupsFor(c.name);
           return { key: "cat-" + c.id, title: c.name, subgroups };
         });
     }
@@ -186,11 +209,6 @@ function Menu({ isCart }) {
       subgroups: CATEGORY_DATA[k].columns.flatMap((col) => col.items || []),
     }));
   }, [categories]);
-
-  useEffect(() => {
-    const first = menuCategories[0];
-    if (first) setActiveCategory(first.key);
-  }, [menuCategories]);
 
   // ردیف دسته‌بندی‌ها موقع اسکرول به پایین بسته و موقع اسکرول به بالا باز می‌شود.
   // با یک آستانه (buffer) کار می‌کند تا نوسانات ریز اسکرول (که باعث گیرکردن/پرش
@@ -248,6 +266,18 @@ function Menu({ isCart }) {
     return () => document.removeEventListener('pointerdown', onDocClick);
   }, []);
 
+  const openMega = useCallback(() => {
+    clearTimeout(closeTimer.current);
+    setIsOpen(true);
+  }, []);
+
+  const scheduleCloseMega = useCallback(() => {
+    clearTimeout(closeTimer.current);
+    closeTimer.current = setTimeout(() => setIsOpen(false), 160);
+  }, []);
+
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
+
   useEffect(() => {
     setSearchOpen(false);
     setActiveIndex(-1);
@@ -256,7 +286,9 @@ function Menu({ isCart }) {
   useEffect(() => {
     refreshCart();
     refreshMessages();
-  }, [location.pathname, refreshCart, refreshMessages]);
+    // فقط یک‌بار در ورود منو؛ تغییر صفحه نیازی به درخواست تکراری ندارد
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loggedIn]);
 
   // اگر ردیف دسته‌بندی‌ها موقع اسکرول بسته شد، مگامنوی باز را هم ببند
   useEffect(() => {
@@ -333,6 +365,14 @@ function Menu({ isCart }) {
 
   const linkQuery = (value) => `/AllProductList?search=${encodeURIComponent(value)}`;
 
+  const warmSection = (section, path) => {
+    preloadRoute(path);
+    fetchProducts({ section, limit: 100 }).catch(() => {});
+    if (section === "amazing" || section === "popular") {
+      fetchSectionSliderProducts(section, 100).catch(() => {});
+    }
+  };
+
   const openSelected = (value) => {
     setHistory(saveSearch(value));
     navigate(linkQuery(value));
@@ -351,7 +391,7 @@ function Menu({ isCart }) {
 
       <div className={`HeaderWrapper ${isScrolledDown ? 'scrolled' : ''} ${navHidden ? 'nav-hidden' : ''} ${isCart ? "cart-page-margin" : ""}`}>
         <div className="MenuTop">
-          <Link to="/" className="logo">آوای <span className="logo2">انعکاس</span></Link>
+          <Link to="/" className="logo" onMouseEnter={() => preloadRoute("/")}>آوای <span className="logo2">انعکاس</span></Link>
 
           <form className="search-container" onSubmit={handleSearch} role="search" ref={searchWrapRef}>
             <FontAwesomeIcon icon={faSearch} className="searchIcon" />
@@ -442,17 +482,17 @@ function Menu({ isCart }) {
 
           <div className="LeftHed">
             {isAdmin && (
-              <Link to="/AdminPannel" className="AdminPannel"><h6 className="AdminPannel">
+              <Link to="/AdminPannel" className="AdminPannel" onMouseEnter={() => preloadRoute("/AdminPannel")}><h6 className="AdminPannel">
                 <FontAwesomeIcon icon={faUserTie} />پنل ادمین   </h6>
               </Link>
             )}
             {loggedIn ? (
-              <Link to="/Profile" className="UserContainer">
+              <Link to="/Profile" className="UserContainer" onMouseEnter={() => preloadRoute("/Profile")} onFocus={() => preloadRoute("/Profile")}>
                 <FontAwesomeIcon icon={faUser} />
                 <span>حساب کاربری</span>
               </Link>
             ) : (
-              <Link to="/LogIn/SinUp" className="UserContainer">
+              <Link to="/LogIn/SinUp" className="UserContainer" onMouseEnter={() => preloadRoute("/login")} onFocus={() => preloadRoute("/login")}>
                 <FontAwesomeIcon icon={faUser} />
                 <span>ثبت نام | ورود</span>
               </Link>
@@ -460,12 +500,12 @@ function Menu({ isCart }) {
 
             <div className="BorderLine"></div>
 
-            <button className="massege-btn" onClick={() => navigate("/Profile?tab=messages")} aria-label=" پیام ها">
+            <button className="massege-btn" onMouseEnter={() => preloadRoute("/Profile")} onClick={() => navigate("/Profile?tab=messages")} aria-label=" پیام ها">
               <FontAwesomeIcon icon={faBell} />
               {unreadCount > 0 && <span className="bell-unread-badge">{toPersianDigits(unreadCount)}</span>}
             </button>
 
-            <button className="cart-btn" onClick={() => navigate("/Cart")} aria-label="سبد خرید">
+            <button className="cart-btn" onMouseEnter={() => preloadRoute("/Cart")} onClick={() => navigate("/Cart")} aria-label="سبد خرید">
               <FontAwesomeIcon icon={faCartShopping} />
               {cartCount > 0 && <span className="cart-count-badge">{toPersianDigits(cartCount)}</span>}
             </button>
@@ -487,10 +527,18 @@ function Menu({ isCart }) {
             <li
               ref={megaRef}
               className="category-trigger"
-              onPointerEnter={(e) => e.pointerType === "mouse" && setIsOpen(true)}
-              onPointerLeave={(e) => e.pointerType === "mouse" && setIsOpen(false)}
+              onMouseEnter={openMega}
+              onMouseLeave={scheduleCloseMega}
+              onPointerEnter={(e) => e.pointerType === "mouse" && openMega()}
+              onFocus={openMega}
             >
-              <button type="button" className="trigger-btn" onClick={() => setIsOpen((v) => !v)}>
+              <button
+                type="button"
+                className="trigger-btn"
+                onClick={() => { clearTimeout(closeTimer.current); setIsOpen((v) => !v); }}
+                aria-expanded={isOpen}
+                aria-haspopup="true"
+              >
                 <span className="hamburger"><FontAwesomeIcon icon={faBars} /></span>
                 <span>دسته‌بندی کالاها</span>
               </button>
@@ -505,84 +553,158 @@ function Menu({ isCart }) {
                         onMouseEnter={() => setActiveCategory(cat.key)}
                         onClick={() => setActiveCategory(cat.key)}
                       >
-                        {cat.title}
+                        <span>{cat.title}</span>
+                        <span className="sidebar-chevron">‹</span>
                       </div>
                     ))}
+                    <div
+                      className={`sidebar-item sidebar-item--all ${activeCategory === "__all__" ? "active" : ""}`}
+                      onMouseEnter={() => setActiveCategory("__all__")}
+                      onClick={() => setActiveCategory("__all__")}
+                    >
+                      <span>همه دسته‌بندی‌ها</span>
+                      <span className="sidebar-chevron">‹</span>
+                    </div>
                   </div>
                   <div className="content-area">
-                    {(() => {
-                      const cat = menuCategories.find((c) => c.key === activeCategory) || menuCategories[0];
-                      if (!cat) return <div className="menu-column" />;
-                      if (cat.subgroups.length) {
+                    {activeCategory === "__all__" || !menuCategories.some((c) => c.key === activeCategory) ? (
+                      <div className="mega-all">
+                        <div className="mega-all-head">
+                          <h4>همه دسته‌بندی‌ها</h4>
+                          <Link to="/Catagoryes" onClick={() => setIsOpen(false)}>مشاهده صفحه دسته‌بندی‌ها</Link>
+                        </div>
+                        <div className="mega-all-grid">
+                          {menuCategories.map((cat) => (
+                            <div key={cat.key} className="mega-all-col">
+                              <Link
+                                className="mega-all-title"
+                                to={`/AllProductList?category=${encodeURIComponent(cat.title)}`}
+                                onClick={() => setIsOpen(false)}
+                              >
+                                {cat.title}
+                                <span className="chevron">‹</span>
+                              </Link>
+                              <ul className="item-list">
+                                {(cat.subgroups || []).slice(0, 4).map((item, itemIndex) => (
+                                  <li key={itemIndex} className="item-link">
+                                    <Link
+                                      onClick={() => { setIsOpen(false); setHistory(saveSearch(item)); }}
+                                      to={linkQuery(item)}
+                                    >
+                                      {item}
+                                    </Link>
+                                  </li>
+                                ))}
+                                {cat.subgroups && cat.subgroups.length > 4 && (
+                                  <li className="item-link item-link--more">
+                                    <Link
+                                      to={`/AllProductList?category=${encodeURIComponent(cat.title)}`}
+                                      onClick={() => setIsOpen(false)}
+                                    >
+                                      همه محصولات {cat.title}
+                                    </Link>
+                                  </li>
+                                )}
+                                {(!cat.subgroups || cat.subgroups.length === 0) && (
+                                  <li className="item-link">
+                                    <Link to={`/AllProductList?category=${encodeURIComponent(cat.title)}`} onClick={() => setIsOpen(false)}>
+                                      مشاهده محصولات
+                                    </Link>
+                                  </li>
+                                )}
+                              </ul>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      (() => {
+                        const cat = menuCategories.find((c) => c.key === activeCategory) || menuCategories[0];
+                        const groups = cat.subgroups || [];
                         return (
-                          <div className="menu-column">
+                          <div className="menu-column menu-column--active">
                             <h4 className="column-title-MegaMenu">
-                              <span className="title-text">{cat.title}</span>
+                              <Link
+                                className="title-text"
+                                to={`/AllProductList?category=${encodeURIComponent(cat.title)}`}
+                                onClick={() => setIsOpen(false)}
+                              >
+                                {cat.title}
+                              </Link>
                               <span className="chevron">›</span>
                             </h4>
-                            <ul className="item-list">
-                              {cat.subgroups.map((item, itemIndex) => (
-                                <li key={itemIndex} className="item-link">
-                                  <Link onClick={() => { setIsOpen(false); setHistory(saveSearch(item)); }} to={linkQuery(item)}>{item}</Link>
+                            {groups.length > 0 ? (
+                              <ul className="item-list item-list--grid">
+                                {groups.map((item, itemIndex) => (
+                                  <li key={itemIndex} className="item-link">
+                                    <Link
+                                      onClick={() => { setIsOpen(false); setHistory(saveSearch(item)); }}
+                                      to={linkQuery(item)}
+                                    >
+                                      {item}
+                                    </Link>
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <ul className="item-list">
+                                <li className="item-link">
+                                  <Link
+                                    to={`/AllProductList?category=${encodeURIComponent(cat.title)}`}
+                                    onClick={() => setIsOpen(false)}
+                                  >
+                                    مشاهده همه محصولات این دسته
+                                  </Link>
                                 </li>
-                              ))}
+                              </ul>
+                            )}
+                            <ul className="item-list" style={{ marginTop: 16 }}>
                               <li className="item-link item-link--all">
-                                <Link to="/Catagoryes" onClick={() => setIsOpen(false)}>مشاهده همه دسته‌بندی‌ها</Link>
+                                <Link to={`/AllProductList?category=${encodeURIComponent(cat.title)}`} onClick={() => setIsOpen(false)}>
+                                  مشاهده همه محصولات «{cat.title}»
+                                </Link>
                               </li>
                             </ul>
                           </div>
                         );
-                      }
-                      return (
-                        <div className="menu-column">
-                          <h4 className="column-title-MegaMenu">
-                            <span className="title-text">{cat.title}</span>
-                            <span className="chevron">›</span>
-                          </h4>
-                          <ul className="item-list">
-                            <li className="item-link">
-                              <Link to="/Catagoryes" onClick={() => setIsOpen(false)}>مشاهده همه محصولات این دسته</Link>
-                            </li>
-                          </ul>
-                        </div>
-                      );
-                    })()}
+                      })()
+                    )}
                   </div>
                 </div>
               )}
             </li>
 
-            <li><Link to="/Sections/Amazing"><FontAwesomeIcon icon={faBurst} /> شگفت‌انگیزها</Link></li>
-            <li><Link to="/Sections/Trending"><FontAwesomeIcon icon={faSun} /> ترندترین‌ها</Link></li>
-            <li><Link to="/Sections/BestSeller"><FontAwesomeIcon icon={faFire} /> پرفروش‌ترین‌ها</Link></li>
-            <li><Link to="/Sections/Popular"><FontAwesomeIcon icon={faHeart} /> محبوب‌ترین‌ها</Link></li>
+            <li><Link to="/Sections/Amazing" onMouseEnter={() => warmSection("amazing", "/Sections/Amazing")}><FontAwesomeIcon icon={faBurst} /> شگفت‌انگیزها</Link></li>
+            <li><Link to="/Sections/Trending" onMouseEnter={() => warmSection("trending", "/Sections/Trending")}><FontAwesomeIcon icon={faSun} /> ترندترین‌ها</Link></li>
+            <li><Link to="/Sections/BestSeller" onMouseEnter={() => warmSection("best_seller", "/Sections/BestSeller")}><FontAwesomeIcon icon={faFire} /> پرفروش‌ترین‌ها</Link></li>
+            <li><Link to="/Sections/Popular" onMouseEnter={() => warmSection("popular", "/Sections/Popular")}><FontAwesomeIcon icon={faHeart} /> محبوب‌ترین‌ها</Link></li>
           </ul>
         </nav>
       </div>
 
       <nav className="MobileMenu" aria-label="منوی موبایل">
         <div className="IconMenuContainer">
-          <NavLink className={({ isActive }) => (isActive ? "active-link" : "")} to="/">
+          <NavLink className={({ isActive }) => (isActive ? "active-link" : "")} to="/" onMouseEnter={() => preloadRoute("/")}>
             <FontAwesomeIcon icon={faHome} />
             <span>خانه</span>
           </NavLink>
-          <NavLink className={({ isActive }) => (isActive ? "active-link" : "")} to="/Catagoryes">
+          <NavLink className={({ isActive }) => (isActive ? "active-link" : "")} to="/Catagoryes" onMouseEnter={() => preloadRoute("/Catagoryes")}>
             <FontAwesomeIcon icon={faBars} />
             <span>دسته‌بندی</span>
           </NavLink>
-          <NavLink className={({ isActive }) => (isActive ? "active-link" : "")} to="/Cart">
+          <NavLink className={({ isActive }) => (isActive ? "active-link" : "")} to="/Cart" onMouseEnter={() => preloadRoute("/Cart")}>
             <FontAwesomeIcon icon={faCartShopping} />
             <span>سبد خرید</span>
             {cartCount > 0 && <span className="mob-badge">{toPersianDigits(cartCount)}</span>}
           </NavLink>
 
           {loggedIn ? (
-            <NavLink className={({ isActive }) => (isActive ? "active-link" : "mobUser")} to="/Profile">
+            <NavLink className={({ isActive }) => (isActive ? "active-link" : "mobUser")} to="/Profile" onMouseEnter={() => preloadRoute("/Profile")}>
               <FontAwesomeIcon icon={faUser} />
               <span>آوای من</span>
             </NavLink>
           ) : (
-            <NavLink className={({ isActive }) => (isActive ? "active-link" : "mobUser")} to="/LogIn/SinUp">
+            <NavLink className={({ isActive }) => (isActive ? "active-link" : "mobUser")} to="/LogIn/SinUp" onMouseEnter={() => preloadRoute("/login")}>
               <FontAwesomeIcon icon={faUser} />
               <span>آوای من</span>
             </NavLink>

@@ -421,10 +421,10 @@ a {
 .Menu {
     transition: height 0.25s ease-in-out, opacity 0.2s ease-in-out;
     height: 50px;
-    overflow: hidden;
+    overflow: visible;
     background: white;
     position: relative;
-    z-index: 5;
+    z-index: 20;
 }
 
 /* موقع اسکرول به پایین بسته و موقع اسکرول به بالا دوباره نمایش داده می‌شود */
@@ -433,6 +433,7 @@ a {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
+    overflow: hidden;
 }
 
 .Menu ul {
@@ -494,38 +495,65 @@ a {
     position: absolute;
     top: 100%;
     right: 0;
-    width: max-content;
-    min-width: 500px;
-    /* هیچ‌وقت از عرض صفحه بیرون نزند (باعث گیرکردن اسکرول افقی در سایزهای خاص می‌شد) */
-    max-width: min(60vw, calc(100vw - 24px));
-    max-height: calc(100vh - 140px);
-    overflow: auto;
+    /* منو داخل li با فاصله ۵۰px از لبه راست است؛ این عرض تضمین می‌کند از چپ هم بیرون نزند */
+    width: min(1060px, calc(100vw - 82px));
+    max-width: calc(100vw - 82px);
+    max-height: min(calc(100vh - 190px), 640px);
+    overflow: hidden;
     height: auto;
-    min-height: 200px;
+    min-height: 220px;
     background-color: white;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-    border-radius: 0 0 8px 8px;
-    border-top: 1px solid var(--border-soft) !important;
+    box-shadow: 0 14px 38px rgba(0, 0, 0, 0.16);
+    border-radius: 0 0 12px 12px;
+    border-top: 1px solid var(--border-soft, #eee) !important;
     display: flex;
-    z-index: 1010;
-    border: 1px solid #bebebe;
+    z-index: 1060;
+    border: 1px solid #e4e6ea;
+    padding: 0;
+}
+
+.digikala-mega-menu::before {
+    /* پل نامرئی بین دکمه و منو تا با حرکت موس بسته نشود */
+    content: "";
+    position: absolute;
+    top: -14px;
+    right: 0;
+    left: 0;
+    height: 14px;
 }
 
 .sidebar {
-    width: 200px;
-    background-color: #f0f0f1;
+    width: 252px;
+    flex-shrink: 0;
+    background-color: #f4f4f6;
     display: flex;
     flex-direction: column;
-    border-radius: 0 0 8px 0;
+    border-radius: 0 0 12px 0;
+    overflow-y: auto;
+    max-height: min(calc(100vh - 190px), 640px);
+    padding: 8px 0;
 }
 
 .sidebar-item {
-    padding: 15px 20px;
+    padding: 10px 16px;
     cursor: pointer;
-    font-size: 14px;
-    font-weight: bold;
+    font-size: 13.5px;
+    font-weight: 600;
     color: #3f4064;
-    transition: all 0.2s;
+    transition: all 0.16s;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    line-height: 1.6;
+}
+
+.sidebar-chevron {
+    color: #a0a5ad;
+    font-size: 16px;
+    line-height: 1;
+    flex-shrink: 0;
+    transform: rotate(180deg);
 }
 
 .sidebar-item.active,
@@ -534,15 +562,28 @@ a {
     background-color: white;
 }
 
+.sidebar-item.active .sidebar-chevron,
+.sidebar-item:hover .sidebar-chevron {
+    color: #e23744;
+}
+
+.sidebar-item--all {
+    margin-top: auto;
+    border-top: 1px solid #e4e6ea;
+    color: #e23744;
+    font-weight: 700;
+    padding-top: 13px;
+}
+
 .content-area {
-    flex-grow: 1;
-    padding: 25px;
-    display: flex;
-    flex-wrap: wrap;
-    align-content: flex-start;
-    gap: 40px;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 18px 22px 20px;
+    display: block;
+    overflow-y: auto;
+    max-height: min(calc(100vh - 190px), 640px);
     background-color: white;
-    border-radius: 0 0 0 8px;
+    border-radius: 0 0 0 12px;
 }
 
 .menu-column {
@@ -553,27 +594,32 @@ a {
 
 .column-title-MegaMenu {
     font-weight: bold;
-    color: #3f4064;
+    color: #24262a;
     font-size: 15px;
-    margin: 0 0 15px 0;
+    margin: 0 0 16px 0;
     display: flex;
     align-items: center;
-    border-right: 3px solid #000;
-    padding-right: 8px;
+    justify-content: space-between;
+    gap: 10px;
+    border-right: 3px solid #e23744;
+    padding-right: 10px;
+    padding-bottom: 8px;
     cursor: pointer;
     border-bottom: 0.5px solid #ececec;
+    font-family: YekanBold !important;
 }
 
-.title-text :hover {
-    color: #000 !important;
+.column-title-MegaMenu .title-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #24262a;
+    text-decoration: none;
+    font-size: 15px;
 }
 
-.column-title-MegaMenu :hover {
-    color: #000 !important;
-}
-
-.column-title-MegaMenu .chevron :hover {
-    color: #000 !important;
+.column-title-MegaMenu .title-text:hover {
+    color: #e23744;
 }
 
 .column-title-MegaMenu .chevron {
@@ -588,17 +634,98 @@ a {
     margin: 0;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 11px;
+}
+
+.item-list--grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 12px 26px;
 }
 
 .item-link a {
-    font-size: 14px !important;
-    color: #81858b;
-    transition: color 0.2s;
+    font-size: 13.5px !important;
+    color: #5c6068;
+    transition: color 0.16s;
+    line-height: 1.7;
 }
 
 .item-link a:hover {
-    color: #222831 !important;
+    color: #e23744 !important;
+}
+
+/* نمای «همه دسته‌بندی‌ها» شبیه مگامنوی دیجی‌کالا */
+.mega-all-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #eceef1;
+}
+
+.mega-all-head h4 {
+    margin: 0;
+    font-size: 15px;
+    color: #24262a;
+    font-family: YekanBold !important;
+}
+
+.mega-all-head a {
+    font-size: 12.5px;
+    color: #e23744 !important;
+    font-weight: 700;
+}
+
+.mega-all-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    gap: 16px 20px;
+    align-items: start;
+    direction: rtl;
+}
+
+.mega-all-col {
+    min-width: 0;
+}
+
+.mega-all-title {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #24262a !important;
+    margin-bottom: 7px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #f0f0f2;
+    font-family: YekanBold !important;
+}
+
+.mega-all-title .chevron {
+    color: #b5b8be;
+    font-size: 16px;
+    transform: rotate(180deg);
+}
+
+.mega-all-title:hover {
+    color: #e23744 !important;
+}
+
+.mega-all-col .item-list {
+    gap: 5px;
+}
+
+.mega-all-col .item-link a {
+    font-size: 12.5px !important;
+    line-height: 1.55;
+}
+
+.mega-all-col .item-link--more a {
+    color: #e23744 !important;
+    font-weight: 700;
 }
 
 

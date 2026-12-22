@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronLeft, Package, Sparkles } from "lucide-react";
 import { fetchProducts, fetchSectionSliderProducts } from "../../../api";
@@ -22,13 +22,16 @@ const toPersianDigits = (num) => {
 const formatPrice = (price) =>
   price.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
+// آخرین محصولات این بخش تا برگشت به صفحه بدون اسکلت و تأخیر نمایش داده شود
+let cachedSectionProducts = null;
+
 export default function SectionAmazing() {
   usePageMeta({
     title: SECTION_TITLE + " | آوای انعکاس",
     description: SECTION_DESCRIPTION,
   });
 
-  const [products, setProducts] = useState(null);
+  const [products, setProducts] = useState(cachedSectionProducts);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -48,6 +51,7 @@ export default function SectionAmazing() {
           seen.add(id);
           merged.push(item);
         }
+        cachedSectionProducts = merged;
         setProducts(merged);
         setError("");
       })
@@ -120,13 +124,13 @@ export default function SectionAmazing() {
 
         {!loading && !error && items.length > 0 && (
           <div className="SectionAmazing__grid">
-            {items.map((product) => (
+            {items.map((product, index) => (
               <article key={product.id} className="SectionAmazing__card">
                 <Link className="SectionAmazing__media" to={"/Product/" + product.id}>
                   <SafeImg
                     src={product.image}
                     alt={product.title}
-                    loading="eager"
+                    loading={index < 6 ? "eager" : "lazy"}
                     width="320"
                     height="320"
                   />

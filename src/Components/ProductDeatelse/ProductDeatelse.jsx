@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Minus, Plus, ShoppingCart, ChevronLeft, PackageX, Loader2, CheckCircle2, Star } from 'lucide-react';
 import "./ProductDeatelse.css";
@@ -32,6 +32,7 @@ export default function ProductDeatelse() {
 
   const [reviews, setReviews] = useState([]);
   const [reviewsCount, setReviewsCount] = useState(0);
+  const [reviewsAverage, setReviewsAverage] = useState(null);
   const [reviewsLoading, setReviewsLoading] = useState(false);
   const [reviewForm, setReviewForm] = useState({ name: '', rating: 5, comment: '' });
   const [reviewSending, setReviewSending] = useState(false);
@@ -50,6 +51,22 @@ export default function ProductDeatelse() {
       : { title: 'محصول | آوای انعکاس' }
   );
 
+  const loadReviews = useCallback(async (productId) => {
+    setReviewsLoading(true);
+    try {
+      const data = await fetchProductReviews(productId);
+      setReviews(data.results || []);
+      setReviewsCount(data.count || 0);
+      setReviewsAverage(data.average ?? null);
+    } catch {
+      setReviews([]);
+      setReviewsCount(0);
+      setReviewsAverage(null);
+    } finally {
+      setReviewsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -64,6 +81,8 @@ export default function ProductDeatelse() {
         setProduct(p);
         setActiveImage(0);
         setReviews([]);
+        setReviewsCount(0);
+        setReviewsAverage(null);
         setReviewOk(false);
         setReviewError('');
         loadReviews(p.id);
@@ -77,25 +96,12 @@ export default function ProductDeatelse() {
       .finally(() => active && setLoading(false));
 
     return () => { active = false; };
-  }, [id]);
+  }, [id, loadReviews]);
 
-  const loadReviews = async (productId) => {
-    setReviewsLoading(true);
-    try {
-      const data = await fetchProductReviews(productId);
-      setReviews(data.results || []);
-      setReviewsCount(data.count || 0);
-    } catch {
-      setReviews([]);
-      setReviewsCount(0);
-    } finally {
-      setReviewsLoading(false);
-    }
-  };
-
-  const reviewAverage = reviews.length
+  const computedAverage = reviews.length
     ? reviews.reduce((sum, r) => sum + (Number(r.rating) || 0), 0) / reviews.length
     : 0;
+  const reviewAverage = reviewsAverage != null ? reviewsAverage : computedAverage;
 
   const handleSubmitReview = async () => {
     const comment = reviewForm.comment.trim();
@@ -105,7 +111,11 @@ export default function ProductDeatelse() {
     setReviewOk(false);
     try {
       const payload = { rating: reviewForm.rating, comment };
-      if (reviewForm.name.trim()) payload.name = reviewForm.name.trim();
+      const authorName = reviewForm.name.trim();
+      if (authorName) {
+        payload.name = authorName;
+        payload.user_name = authorName;
+      }
       await addProductReview(product.id, payload);
       setReviewOk(true);
       setReviewForm((f) => ({ ...f, comment: '', name: f.name }));
@@ -312,13 +322,21 @@ export default function ProductDeatelse() {
             {reviews.map((r) => (
               <div key={r.id} className="pd-review">
                 <div className="pd-review-top">
-                  <strong>{r.author}</strong>
+                  <strong>{r.author || r.user_name || r.name || "کاربر"}</strong>
                   <RatingStars rating={r.rating} size={13} />
                 </div>
                 <p className="pd-review-text">{r.comment}</p>
-                <span className="pd-review-date">
-                  {new Date(r.created_at).toLocaleDateString('fa-IR')}
-                </span>
+                {r.pros && (!Array.isArray(r.pros) || r.pros.length > 0) && (
+                  <p className="pd-review-pros"><b>نقاط قوت:</b> {Array.isArray(r.pros) ? r.pros.join("، ") : r.pros}</p>
+                )}
+                {r.cons && (!Array.isArray(r.cons) || r.cons.length > 0) && (
+                  <p className="pd-review-cons"><b>نقاط ضعف:</b> {Array.isArray(r.cons) ? r.cons.join("، ") : r.cons}</p>
+                )}
+                {r.created_at && (
+                  <span className="pd-review-date">
+                    {new Date(r.created_at).toLocaleDateString('fa-IR')}
+                  </span>
+                )}
               </div>
             ))}
           </div>

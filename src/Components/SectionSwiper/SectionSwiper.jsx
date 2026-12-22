@@ -8,6 +8,9 @@ import '../PopulerSwiper/PopulerSwiper.css';
 
 const DRAG_THRESHOLD = 20;
 
+// آخرین محصولات هر بخش تا هنگام برگشت به صفحه اصلی، اسلایدر بدون انتظار پر شود
+const sectionProductsCache = new Map();
+
 // مسیر صفحه اختصاصی هر بخش ویژه
 const SECTION_PAGES = {
   popular: "/Sections/Popular",
@@ -47,7 +50,7 @@ const ProductCard = ({ product, onDrag }) => {
             src={product.image}
             alt={product.title}
             draggable="false"
-            loading="eager"
+            loading="lazy"
             width="200"
             height="200"
           />
@@ -89,7 +92,7 @@ export default function SectionSwiper({ section, title }) {
   const [isDragging, setIsDragging] = useState(false);
   const [startX, setStartX] = useState(0);
   const [scrollLeft, setScrollLeft] = useState(0);
-  const [products, setProducts] = useState(null);
+  const [products, setProducts] = useState(() => sectionProductsCache.get(section) ?? null);
 
   const handlePointerDown = (e) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -124,7 +127,11 @@ export default function SectionSwiper({ section, title }) {
   useEffect(() => {
     let mounted = true;
     fetchSectionSliderProducts(section, 12)
-      .then((data) => { if (mounted) setProducts(data); })
+      .then((data) => {
+        const list = Array.isArray(data) ? data : [];
+        sectionProductsCache.set(section, list);
+        if (mounted) setProducts(list);
+      })
       .catch(() => { if (mounted) setProducts([]); });
     return () => { mounted = false; };
   }, [section]);
