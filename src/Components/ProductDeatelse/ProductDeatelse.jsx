@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { Minus, Plus, ShoppingCart, ChevronLeft, PackageX, Loader2, CheckCircle2, Star } from 'lucide-react';
+import { Minus, Plus, ShoppingCart, ChevronLeft, PackageX, Loader2, CheckCircle2, Star, HelpCircle, MessageCircle, Send } from 'lucide-react';
 import "./ProductDeatelse.css";
-import { fetchProduct, fetchProducts, fetchProductReviews, addProductReview } from '../../api';
+import { fetchProduct, fetchProducts, fetchProductReviews, addProductReview, fetchProductQuestions, addProductQuestion } from '../../api';
 import { usePageMeta } from '../../useSeo';
 import { buildProductJsonLd } from '../../seoSchemas';
 import RatingStars from '../../RatingStars';
@@ -39,6 +39,13 @@ export default function ProductDeatelse() {
   const [reviewOk, setReviewOk] = useState(false);
   const [reviewError, setReviewError] = useState('');
 
+  const [questions, setQuestions] = useState([]);
+  const [questionsLoading, setQuestionsLoading] = useState(false);
+  const [questionForm, setQuestionForm] = useState({ name: '', text: '' });
+  const [questionSending, setQuestionSending] = useState(false);
+  const [questionOk, setQuestionOk] = useState(false);
+  const [questionError, setQuestionError] = useState('');
+
   usePageMeta(
     product
       ? {
@@ -67,6 +74,18 @@ export default function ProductDeatelse() {
     }
   }, []);
 
+  const loadQuestions = useCallback(async (productId) => {
+    setQuestionsLoading(true);
+    try {
+      const data = await fetchProductQuestions(productId);
+      setQuestions(data);
+    } catch {
+      setQuestions([]);
+    } finally {
+      setQuestionsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -86,6 +105,10 @@ export default function ProductDeatelse() {
         setReviewOk(false);
         setReviewError('');
         loadReviews(p.id);
+        setQuestions([]);
+        setQuestionOk(false);
+        setQuestionError('');
+        loadQuestions(p.id);
         if (p.category) {
           fetchProducts({ category: p.category })
             .then((list) => active && setRelated(list.filter((x) => String(x.id) !== String(id)).slice(0, 8)))
@@ -96,7 +119,7 @@ export default function ProductDeatelse() {
       .finally(() => active && setLoading(false));
 
     return () => { active = false; };
-  }, [id, loadReviews]);
+  }, [id, loadReviews, loadQuestions]);
 
   const computedAverage = reviews.length
     ? reviews.reduce((sum, r) => sum + (Number(r.rating) || 0), 0) / reviews.length
@@ -124,6 +147,27 @@ export default function ProductDeatelse() {
       setReviewError('ارسال نظر ناموفق بود. دوباره تلاش کنید.');
     } finally {
       setReviewSending(false);
+    }
+  };
+
+  const handleSubmitQuestion = async () => {
+    const text = questionForm.text.trim();
+    if (!text) { setQuestionError('لطفاً متن پرسش خود را بنویسید.'); return; }
+    setQuestionSending(true);
+    setQuestionError('');
+    setQuestionOk(false);
+    try {
+      await addProductQuestion(product.id, {
+        question_text: text,
+        user_name: questionForm.name.trim(),
+      });
+      setQuestionOk(true);
+      setQuestionForm((f) => ({ ...f, text: '', name: f.name }));
+      loadQuestions(product.id);
+    } catch {
+      setQuestionError('ارسال پرسش ناموفق بود. دوباره تلاش کنید.');
+    } finally {
+      setQuestionSending(false);
     }
   };
 
@@ -382,6 +426,81 @@ export default function ProductDeatelse() {
           {reviewOk && <p className="pd-review-ok">نظر شما ثبت شد.</p>}
           <button className="pd-review-submit" onClick={handleSubmitReview} disabled={reviewSending}>
             {reviewSending ? <Loader2 size={16} className="pd-spin" /> : 'ثبت نظر'}
+          </button>
+        </div>
+      </div>
+
+      <div className="pd-reviews pd-qa">
+        <div className="pd-reviews-head">
+          <h3 className="pd-reviews-title">
+            پرسش و پاسخ{' '}
+            {questions.length > 0 && <span className="pd-reviews-count">({toPersianDigits(questions.length)})</span>}
+          </h3>
+        </div>
+
+        {questionsLoading && <p className="pd-reviews-loading">در حال بارگذاری پرسش‌ها...</p>}
+
+        {!questionsLoading && questions.length > 0 && (
+          <div className="pd-reviews-list">
+            {questions.map((q) => (
+              <div key={q.id} className="pd-review pd-question">
+                <div className="pd-review-top">
+                  <strong><HelpCircle size={14} /> {q.user_name || 'کاربر'}</strong>
+                  {q.created_at && (
+                    <span className="pd-review-date">
+                      {new Date(q.created_at).toLocaleDateString('fa-IR')}
+                    </span>
+                  )}
+                </div>
+                <p className="pd-review-text">{q.question_text}</p>
+                {(q.answers || []).length > 0 && (
+                  <div className="pd-qa-answers">
+                    {(q.answers || []).map((a) => (
+                      <div key={a.id} className={`pd-qa-answer ${a.is_admin_answer ? 'is-admin' : ''}`}>
+                        <div className="pd-qa-answer-head">
+                          <strong><MessageCircle size={13} /> {a.user_name || 'پاسخ'}</strong>
+                          {a.is_admin_answer && <span className="pd-qa-badge">پاسخ رسمی فروشگاه</span>}
+                        </div>
+                        <p>{a.answer_text}</p>
+                        {a.created_at && (
+                          <span className="pd-review-date">
+                            {new Date(a.created_at).toLocaleDateString('fa-IR')}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {!questionsLoading && questions.length === 0 && (
+          <p className="pd-reviews-empty">هنوز پرسشی درباره این محصول ثبت نشده است؛ اولین پرسش را شما بپرسید.</p>
+        )}
+
+        <div className="pd-review-form pd-qa-form">
+          <h4>پرسش خود را مطرح کنید</h4>
+          <input
+            className="pd-review-name"
+            placeholder="نام شما (اختیاری)"
+            value={questionForm.name}
+            onChange={(e) => setQuestionForm((f) => ({ ...f, name: e.target.value }))}
+            maxLength={60}
+          />
+          <textarea
+            className="pd-review-comment"
+            placeholder="متن پرسش شما درباره این محصول..."
+            rows={3}
+            value={questionForm.text}
+            onChange={(e) => setQuestionForm((f) => ({ ...f, text: e.target.value }))}
+          />
+          {questionError && <p className="pd-review-error">{questionError}</p>}
+          {questionOk && <p className="pd-review-ok">پرسش شما ثبت شد؛ پاسخ کارشناسان به‌زودی نمایش داده می‌شود.</p>}
+          <button className="pd-review-submit pd-qa-submit" onClick={handleSubmitQuestion} disabled={questionSending}>
+            {questionSending ? <Loader2 size={16} className="pd-spin" /> : <Send size={15} />}
+            ثبت پرسش
           </button>
         </div>
       </div>

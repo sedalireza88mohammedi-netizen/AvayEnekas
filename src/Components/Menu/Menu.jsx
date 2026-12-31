@@ -383,6 +383,13 @@ function Menu({ isCart }) {
 
   const hasQuery = query.trim().length >= 2;
 
+  // محاسبهٔ ابعاد مگامنو بر اساس محتوای دستهٔ فعال تا فضای خالی اضافه نماند
+  const activeMegaCategory = menuCategories.find((c) => c.key === activeCategory) || null;
+  const megaIsAll = !activeMegaCategory;
+  const megaGroups = activeMegaCategory ? (activeMegaCategory.subgroups || []) : [];
+  const megaCols = Math.min(4, Math.max(1, Math.ceil(megaGroups.length / 5) || 1));
+  const megaContentWidth = megaIsAll ? null : Math.max(280, megaCols * 172 + 44);
+
   return (
     <>
       <header className="Header">
@@ -544,7 +551,10 @@ function Menu({ isCart }) {
               </button>
 
               {isOpen && (
-                <div className="digikala-mega-menu">
+                <div
+                  className={`digikala-mega-menu ${megaIsAll ? "mega-menu--all" : "mega-menu--category"}`}
+                  style={megaContentWidth ? { "--mega-content-width": `${megaContentWidth}px` } : undefined}
+                >
                   <div className="sidebar">
                     {menuCategories.map((cat) => (
                       <div
@@ -567,7 +577,7 @@ function Menu({ isCart }) {
                     </div>
                   </div>
                   <div className="content-area">
-                    {activeCategory === "__all__" || !menuCategories.some((c) => c.key === activeCategory) ? (
+                    {megaIsAll ? (
                       <div className="mega-all">
                         <div className="mega-all-head">
                           <h4>همه دسته‌بندی‌ها</h4>
@@ -585,7 +595,7 @@ function Menu({ isCart }) {
                                 <span className="chevron">‹</span>
                               </Link>
                               <ul className="item-list">
-                                {(cat.subgroups || []).slice(0, 4).map((item, itemIndex) => (
+                                {(cat.subgroups || []).slice(0, 3).map((item, itemIndex) => (
                                   <li key={itemIndex} className="item-link">
                                     <Link
                                       onClick={() => { setIsOpen(false); setHistory(saveSearch(item)); }}
@@ -595,13 +605,13 @@ function Menu({ isCart }) {
                                     </Link>
                                   </li>
                                 ))}
-                                {cat.subgroups && cat.subgroups.length > 4 && (
+                                {cat.subgroups && cat.subgroups.length > 3 && (
                                   <li className="item-link item-link--more">
                                     <Link
                                       to={`/AllProductList?category=${encodeURIComponent(cat.title)}`}
                                       onClick={() => setIsOpen(false)}
                                     >
-                                      همه محصولات {cat.title}
+                                      همه محصولات
                                     </Link>
                                   </li>
                                 )}
@@ -618,56 +628,64 @@ function Menu({ isCart }) {
                         </div>
                       </div>
                     ) : (
-                      (() => {
-                        const cat = menuCategories.find((c) => c.key === activeCategory) || menuCategories[0];
-                        const groups = cat.subgroups || [];
-                        return (
-                          <div className="menu-column menu-column--active">
-                            <h4 className="column-title-MegaMenu">
-                              <Link
-                                className="title-text"
-                                to={`/AllProductList?category=${encodeURIComponent(cat.title)}`}
-                                onClick={() => setIsOpen(false)}
-                              >
-                                {cat.title}
-                              </Link>
-                              <span className="chevron">›</span>
-                            </h4>
-                            {groups.length > 0 ? (
-                              <ul className="item-list item-list--grid">
-                                {groups.map((item, itemIndex) => (
-                                  <li key={itemIndex} className="item-link">
-                                    <Link
-                                      onClick={() => { setIsOpen(false); setHistory(saveSearch(item)); }}
-                                      to={linkQuery(item)}
-                                    >
-                                      {item}
-                                    </Link>
-                                  </li>
-                                ))}
-                              </ul>
-                            ) : (
-                              <ul className="item-list">
-                                <li className="item-link">
-                                  <Link
-                                    to={`/AllProductList?category=${encodeURIComponent(cat.title)}`}
-                                    onClick={() => setIsOpen(false)}
-                                  >
-                                    مشاهده همه محصولات این دسته
-                                  </Link>
-                                </li>
-                              </ul>
-                            )}
-                            <ul className="item-list" style={{ marginTop: 16 }}>
-                              <li className="item-link item-link--all">
-                                <Link to={`/AllProductList?category=${encodeURIComponent(cat.title)}`} onClick={() => setIsOpen(false)}>
-                                  مشاهده همه محصولات «{cat.title}»
+                      <div className="menu-column menu-column--active">
+                        <h4 className="column-title-MegaMenu">
+                          <Link
+                            className="title-text"
+                            to={`/AllProductList?category=${encodeURIComponent(activeMegaCategory.title)}`}
+                            onClick={() => setIsOpen(false)}
+                          >
+                            {activeMegaCategory.title}
+                          </Link>
+                          <span className="chevron">›</span>
+                        </h4>
+                        {megaGroups.length > 0 ? (
+                          <ul
+                            className="item-list item-list--grid"
+                            style={{ gridTemplateColumns: `repeat(${megaCols}, minmax(0, 1fr))` }}
+                          >
+                            {megaGroups.map((item, itemIndex) => (
+                              <li key={itemIndex} className="item-link">
+                                <Link
+                                  onClick={() => { setIsOpen(false); setHistory(saveSearch(item)); }}
+                                  to={linkQuery(item)}
+                                >
+                                  {item}
                                 </Link>
                               </li>
-                            </ul>
-                          </div>
-                        );
-                      })()
+                            ))}
+                          </ul>
+                        ) : (
+                          <ul className="item-list">
+                            <li className="item-link">
+                              <Link
+                                to={`/AllProductList?category=${encodeURIComponent(activeMegaCategory.title)}`}
+                                onClick={() => setIsOpen(false)}
+                              >
+                                مشاهده همه محصولات این دسته
+                              </Link>
+                            </li>
+                          </ul>
+                        )}
+                        <div className="mega-cat-footer">
+                          <Link
+                            className="mega-cat-all-btn"
+                            to={`/AllProductList?category=${encodeURIComponent(activeMegaCategory.title)}`}
+                            onClick={() => setIsOpen(false)}
+                          >
+                            <span>مشاهده همه محصولات «{activeMegaCategory.title}»</span>
+                            <span className="mega-cat-arrow">←</span>
+                          </Link>
+                          <button
+                            type="button"
+                            className="mega-cat-back"
+                            onMouseEnter={() => setActiveCategory("__all__")}
+                            onClick={() => setActiveCategory("__all__")}
+                          >
+                            همه دسته‌بندی‌ها
+                          </button>
+                        </div>
+                      </div>
                     )}
                   </div>
                 </div>

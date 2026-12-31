@@ -3259,6 +3259,7 @@ function CategoriesManager({ categories, onCreate, onUpdate, onDelete }) {
 
 function ReviewsManager({ reviews, onDelete, onUpdate }) {
   const [deletingId, setDeletingId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -3272,13 +3273,16 @@ function ReviewsManager({ reviews, onDelete, onUpdate }) {
 
   const pendingCount = reviews.filter((review) => !review.is_approved).length;
 
-  const handleDelete = async (id) => {
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    const id = deleteTarget.id;
     setDeletingId(id);
     setError("");
     setFeedback("");
     try {
       await onDelete(id);
       setFeedback("دیدگاه حذف شد ✓");
+      setDeleteTarget(null);
     } catch (err) {
       setError(faError(err, "حذف دیدگاه ناموفق بود"));
     } finally {
@@ -3369,13 +3373,12 @@ function ReviewsManager({ reviews, onDelete, onUpdate }) {
                         </button>
                         <button
                           type="button"
-                          className="icon-btn icon-btn--danger"
-                          onClick={() => handleDelete(review.id)}
+                          className="btn btn--danger btn--sm"
+                          onClick={() => setDeleteTarget(review)}
                           disabled={deletingId === review.id}
-                          aria-label="حذف دیدگاه"
-                          title="حذف دیدگاه"
                         >
-                          {deletingId === review.id ? <RefreshCw size={14} className="spin" /> : <Trash2 size={14} />}
+                          {deletingId === review.id ? <RefreshCw size={13} className="spin" /> : <Trash2 size={13} />}
+                          حذف دیدگاه
                         </button>
                       </div>
                     </td>
@@ -3386,6 +3389,22 @@ function ReviewsManager({ reviews, onDelete, onUpdate }) {
           </table>
         </div>
       </div>
+
+      {deleteTarget && (
+        <Modal title="حذف دیدگاه" onClose={() => !deletingId && setDeleteTarget(null)}>
+          <p className="muted" style={{ marginBottom: 20 }}>
+            دیدگاه «{deleteTarget.author || deleteTarget.user_name || "کاربر"}» درباره «{deleteTarget.product_name || ("#" + deleteTarget.product_id)}» برای همیشه حذف می‌شود. این کار قابل بازگشت نیست.
+          </p>
+          <div className="modal-actions">
+            <button type="button" className="btn btn-danger btn-block" onClick={handleDelete} disabled={Boolean(deletingId)}>
+              {deletingId ? "در حال حذف..." : "حذف دیدگاه"}
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => setDeleteTarget(null)} disabled={Boolean(deletingId)}>
+              انصراف
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

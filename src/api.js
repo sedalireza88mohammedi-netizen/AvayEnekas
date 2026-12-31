@@ -325,6 +325,44 @@ export async function addProductReview(productId, payload) {
   return result;
 }
 
+/* ------------------------------ questions (پرسش و پاسخ) ------------------------------ */
+
+export async function fetchProductQuestions(productId) {
+  const data = await cachedRequest("/products/" + productId + "/questions", {}, 30_000);
+  const list = Array.isArray(data)
+    ? data
+    : data && Array.isArray(data.results)
+      ? data.results
+      : [];
+  return list.map((q) => ({
+    ...q,
+    user_name: q.user_name || q.author || q.name || "کاربر",
+    question_text: q.question_text || q.text || q.question || "",
+    answers: Array.isArray(q.answers) ? q.answers : [],
+  }));
+}
+
+export async function addProductQuestion(productId, payload) {
+  const body = { question_text: String(payload.question_text || payload.text || "").trim() };
+  const userName = String(payload.user_name || payload.name || "").trim();
+  if (userName) {
+    body.user_name = userName;
+    body.name = userName;
+  }
+  const result = await request("/products/" + productId + "/questions", { method: "POST", body });
+  invalidateApiCache("/products/" + productId + "/questions");
+  return result;
+}
+
+export async function addQuestionAnswer(questionId, payload) {
+  const body = { answer_text: String(payload.answer_text || payload.text || "").trim() };
+  const userName = String(payload.user_name || payload.name || "").trim();
+  if (userName) body.user_name = userName;
+  const result = await request("/questions/" + questionId + "/answers", { method: "POST", body });
+  invalidateApiCache("/products");
+  return result;
+}
+
 /* ------------------------------ articles ------------------------------ */
 
 function mapArticle(a) {

@@ -496,20 +496,25 @@ a {
     top: 100%;
     right: 0;
     /* منو داخل li با فاصله ۵۰px از لبه راست است؛ این عرض تضمین می‌کند از چپ هم بیرون نزند */
-    width: min(1060px, calc(100vw - 82px));
+    width: min(1000px, calc(100vw - 82px));
     max-width: calc(100vw - 82px);
-    max-height: min(calc(100vh - 190px), 640px);
+    max-height: min(calc(100vh - 190px), 560px);
     overflow: hidden;
     height: auto;
-    min-height: 220px;
-    background-color: white;
-    box-shadow: 0 14px 38px rgba(0, 0, 0, 0.16);
-    border-radius: 0 0 12px 12px;
-    border-top: 1px solid var(--border-soft, #eee) !important;
+    background-color: var(--surface, #fff);
+    box-shadow: 0 16px 40px rgba(23, 24, 24, 0.16);
+    border-radius: 0 0 14px 14px;
+    border: 1px solid var(--border, #e5e7eb);
+    border-top: 1px solid var(--border-soft, #f0f0f1) !important;
     display: flex;
     z-index: 1060;
-    border: 1px solid #e4e6ea;
     padding: 0;
+}
+
+/* نمای یک دسته: عرض بر اساس تعداد ستون‌های همان دسته محاسبه می‌شود تا فضای خالی نماند */
+.digikala-mega-menu.mega-menu--category {
+    width: calc(212px + var(--mega-content-width, 360px));
+    max-width: calc(100vw - 82px);
 }
 
 .digikala-mega-menu::before {
@@ -522,90 +527,102 @@ a {
     height: 14px;
 }
 
-.sidebar {
-    width: 252px;
+.digikala-mega-menu .sidebar {
+    width: 212px;
     flex-shrink: 0;
-    background-color: #f4f4f6;
+    background-color: var(--surface-soft, #f7f7f8);
     display: flex;
     flex-direction: column;
-    border-radius: 0 0 12px 0;
+    border-radius: 0 0 0 14px;
     overflow-y: auto;
-    max-height: min(calc(100vh - 190px), 640px);
-    padding: 8px 0;
+    max-height: min(calc(100vh - 190px), 560px);
+    padding: 6px 0;
+    scrollbar-width: thin;
 }
 
-.sidebar-item {
-    padding: 10px 16px;
+.digikala-mega-menu .sidebar-item {
+    padding: 8px 14px;
     cursor: pointer;
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 600;
-    color: #3f4064;
-    transition: all 0.16s;
+    color: var(--text-body, #3f4064);
+    transition: background-color 0.16s, color 0.16s, border-color 0.16s;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
     line-height: 1.6;
+    border-right: 3px solid transparent;
 }
 
-.sidebar-chevron {
-    color: #a0a5ad;
-    font-size: 16px;
+.digikala-mega-menu .sidebar-chevron {
+    color: var(--text-faint, #a0a5ad);
+    font-size: 15px;
     line-height: 1;
     flex-shrink: 0;
     transform: rotate(180deg);
 }
 
-.sidebar-item.active,
-.sidebar-item:hover {
-    color: #000;
-    background-color: white;
+.digikala-mega-menu .sidebar-item.active,
+.digikala-mega-menu .sidebar-item:hover {
+    color: var(--brand, #ef4056);
+    background-color: var(--surface, #fff);
+    border-right-color: var(--brand, #ef4056);
 }
 
-.sidebar-item.active .sidebar-chevron,
-.sidebar-item:hover .sidebar-chevron {
-    color: #e23744;
+.digikala-mega-menu .sidebar-item.active .digikala-mega-menu .sidebar-chevron,
+.digikala-mega-menu .sidebar-item:hover .digikala-mega-menu .sidebar-chevron {
+    color: var(--brand, #ef4056);
 }
 
-.sidebar-item--all {
-    margin-top: auto;
-    border-top: 1px solid #e4e6ea;
-    color: #e23744;
+.digikala-mega-menu .sidebar-item--all {
+    margin-top: 6px;
+    border-top: 1px solid var(--border, #e5e7eb);
+    color: var(--brand, #ef4056);
     font-weight: 700;
-    padding-top: 13px;
+    padding-top: 10px;
 }
 
-.content-area {
+.digikala-mega-menu .content-area {
     flex: 1 1 auto;
     min-width: 0;
-    padding: 18px 22px 20px;
-    display: block;
-    overflow-y: auto;
-    max-height: min(calc(100vh - 190px), 640px);
-    background-color: white;
-    border-radius: 0 0 0 12px;
-}
-
-.menu-column {
+    padding: 14px 18px 16px;
     display: flex;
     flex-direction: column;
-    min-width: 180px;
+    overflow-y: auto;
+    max-height: min(calc(100vh - 190px), 560px);
+    background-color: var(--surface, #fff);
+    border-radius: 0 0 0 14px;
+    scrollbar-width: thin;
+}
+
+.digikala-mega-menu.mega-menu--category .content-area {
+    flex: 0 0 auto;
+    width: var(--mega-content-width, 360px);
+    max-width: calc(100vw - 300px);
+}
+
+.digikala-mega-menu .menu-column {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1 1 auto;
 }
 
 .column-title-MegaMenu {
     font-weight: bold;
-    color: #24262a;
-    font-size: 15px;
-    margin: 0 0 16px 0;
+    color: var(--text-strong, #222831);
+    font-size: 14.5px;
+    margin: 0 0 12px 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    border-right: 3px solid #e23744;
-    padding-right: 10px;
-    padding-bottom: 8px;
+    border-right: 3px solid var(--brand, #ef4056);
+    padding-right: 9px;
+    padding-bottom: 7px;
     cursor: pointer;
-    border-bottom: 0.5px solid #ececec;
+    border-bottom: 1px solid var(--border-soft, #f0f0f1);
     font-family: YekanBold !important;
 }
 
@@ -613,75 +630,137 @@ a {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: #24262a;
+    color: var(--text-strong, #222831);
     text-decoration: none;
-    font-size: 15px;
+    font-size: 14.5px;
 }
 
 .column-title-MegaMenu .title-text:hover {
-    color: #e23744;
+    color: var(--brand, #ef4056);
 }
 
 .column-title-MegaMenu .chevron {
     margin-right: 5px;
-    font-size: 18px;
-    color: #81858b;
+    font-size: 17px;
+    color: var(--text-faint, #81858b);
 }
 
-.item-list {
+.digikala-mega-menu .item-list {
     list-style: none;
     padding: 0;
     margin: 0;
     display: flex;
     flex-direction: column;
-    gap: 11px;
+    gap: 8px;
 }
 
-.item-list--grid {
+.digikala-mega-menu .item-list--grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-    gap: 12px 26px;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 9px 18px;
 }
 
-.item-link a {
-    font-size: 13.5px !important;
-    color: #5c6068;
+.digikala-mega-menu .item-link a {
+    font-size: 13px !important;
+    color: var(--text-muted, #62666d);
     transition: color 0.16s;
     line-height: 1.7;
+    text-decoration: none;
 }
 
-.item-link a:hover {
-    color: #e23744 !important;
+.digikala-mega-menu .item-link a:hover {
+    color: var(--brand, #ef4056) !important;
+}
+
+/* دکمه‌های پایین نمای دسته */
+.mega-cat-footer {
+    margin-top: auto;
+    padding-top: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.mega-cat-all-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--brand-light, #fdeef0);
+    color: var(--brand-dark, #d51f37) !important;
+    font-weight: 700;
+    font-size: 12.5px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    text-decoration: none;
+    transition: background-color 0.16s, color 0.16s;
+}
+
+.mega-cat-all-btn:hover {
+    background: var(--brand, #ef4056) !important;
+    color: #fff !important;
+}
+
+.mega-cat-arrow {
+    font-size: 14px;
+    line-height: 1;
+}
+
+.mega-cat-back {
+    border: none;
+    background: transparent;
+    color: var(--text-muted, #62666d);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    padding: 4px 2px;
+    transition: color 0.16s;
+}
+
+.mega-cat-back:hover {
+    color: var(--brand, #ef4056);
 }
 
 /* نمای «همه دسته‌بندی‌ها» شبیه مگامنوی دیجی‌کالا */
+.mega-all {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+}
+
 .mega-all-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 12px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid #eceef1;
+    margin-bottom: 10px;
+    padding-bottom: 7px;
+    border-bottom: 1px solid var(--border-soft, #f0f0f1);
 }
 
 .mega-all-head h4 {
     margin: 0;
-    font-size: 15px;
-    color: #24262a;
+    font-size: 14.5px;
+    color: var(--text-strong, #222831);
     font-family: YekanBold !important;
 }
 
 .mega-all-head a {
-    font-size: 12.5px;
-    color: #e23744 !important;
+    font-size: 12px;
+    color: var(--brand, #ef4056) !important;
     font-weight: 700;
+    text-decoration: none;
+}
+
+.mega-all-head a:hover {
+    color: var(--brand-dark, #d51f37) !important;
 }
 
 .mega-all-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-    gap: 16px 20px;
+    grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+    gap: 11px 14px;
     align-items: start;
     direction: rtl;
 }
@@ -695,36 +774,37 @@ a {
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 700;
-    color: #24262a !important;
-    margin-bottom: 7px;
-    padding-bottom: 6px;
-    border-bottom: 1px solid #f0f0f2;
+    color: var(--text-strong, #222831) !important;
+    margin-bottom: 5px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--border-soft, #f0f0f1);
     font-family: YekanBold !important;
+    text-decoration: none;
 }
 
 .mega-all-title .chevron {
-    color: #b5b8be;
-    font-size: 16px;
+    color: var(--text-faint, #b5b8be);
+    font-size: 15px;
     transform: rotate(180deg);
 }
 
 .mega-all-title:hover {
-    color: #e23744 !important;
+    color: var(--brand, #ef4056) !important;
 }
 
-.mega-all-col .item-list {
-    gap: 5px;
+.digikala-mega-menu .mega-all-col .item-list {
+    gap: 3px;
 }
 
-.mega-all-col .item-link a {
-    font-size: 12.5px !important;
-    line-height: 1.55;
+.mega-all-col .digikala-mega-menu .item-link a {
+    font-size: 12px !important;
+    line-height: 1.6;
 }
 
-.mega-all-col .item-link--more a {
-    color: #e23744 !important;
+.digikala-mega-menu .mega-all-col .item-link--more a {
+    color: var(--brand, #ef4056) !important;
     font-weight: 700;
 }
 
